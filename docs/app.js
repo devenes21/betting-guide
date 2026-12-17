@@ -56,6 +56,7 @@ function renderMatches() {
         <div class="teams"><div>${esc(m.home)}</div><div>${esc(m.away)}</div></div>
         <div class="xg">xG<br><b>${e["Γκολ"][0].toFixed(2)}</b><br><b>${e["Γκολ"][1].toFixed(2)}</b></div></div>
       <div class="bar"><div class="b1" style="flex:${p1}">${pct(p1)}</div><div class="bx" style="flex:${px}">${pct(px)}</div><div class="b2" style="flex:${p2}">${pct(p2)}</div></div>
+      ${mainPick(m)}
       <div class="chips"><span class="chip">Πιθ. σκορ <b>${m.likely_score}</b></span>
         <span class="chip">O2.5 <b>${pct(find(m, "Over/Under γκολ", "Over 2.5").p)}</b></span>
         <span class="chip">G/G <b>${pct(find(m, "Goal/Goal (G/G)", "G/G Ναι").p)}</b></span>
@@ -64,7 +65,7 @@ function renderMatches() {
         ${nInj ? `<span class="chip">🚑 <b>${nInj}</b></span>` : ""}${nOdds ? `<span class="chip">✏️ <b>${nOdds}</b></span>` : ""}</div></div>`;
   }
   view.innerHTML = html || `<p class="muted center pad">Δεν υπάρχουν προγραμματισμένοι αγώνες.</p>`;
-  view.querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/markets`);
+  view.querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/picks`);
 }
 const find = (m, g, s) => m.markets.find(x => x.group === g && x.sel === s) || { p: 0 };
 
@@ -78,12 +79,13 @@ function renderMatch(id, tab) {
     <div class="vs" style="margin-top:8px"><div class="tn">${esc(m.home)}</div><div class="sc">${m.likely_score}</div><div class="tn">${esc(m.away)}</div></div>
     <div class="bar"><div class="b1" style="flex:${p1}">1 ${pct(p1)}</div><div class="bx" style="flex:${px}">X ${pct(px)}</div><div class="b2" style="flex:${p2}">2 ${pct(p2)}</div></div>
     ${m.referee ? `<div class="small muted" style="margin-top:8px">Διαιτητής: ${esc(m.referee)}${m.referee_info ? ` (${m.referee_info.yellow_avg.toFixed(1)} κίτρινες/αγώνα σε ${m.referee_info.n})` : ""}</div>` : ""}</div>
-    <div class="seg">${[["markets", "Αγορές"], ["analysis", "Ανάλυση"], ["squad", "Απουσίες & φόρμα"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="seg">${[["picks", "Τι να παίξω"], ["markets", "Αγορές"], ["analysis", "Ανάλυση"], ["squad", "Απουσίες"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="tabc"></div>`;
   view.innerHTML = html;
   view.querySelectorAll(".seg button").forEach(b => b.onclick = () => history.replaceState(null, "", `#m/${id}/${b.dataset.t}`) || renderMatch(id, b.dataset.t));
   const c = $("#tabc");
-  if (tab === "markets") renderMarkets(m, c);
+  if (tab === "picks") renderPicks(m, c);
+  else if (tab === "markets") renderMarkets(m, c);
   else if (tab === "analysis") renderAnalysis(m, c);
   else renderSquad(m, c);
 }
@@ -193,6 +195,53 @@ function renderSquad(m, c) {
   c.innerHTML = h;
 }
 
+// ------------------------------------------------------------------ τι να παίξω
+const TIER = { safe: ["🟢", "#2d8a69"], main: ["🟡", "#b8902a"], risk: ["🔴", "#a8453d"], stat: ["📐", "#3b6ea8"] };
+const minOdds = fair => (fair * (1 + settings.minEv / 100)).toFixed(2);
+function mainPick(m) {
+  const p = m.picks?.picks.find(x => x.tier === "main") || m.picks?.picks[0];
+  return p ? `<div class="tip">👉 <b>${esc(p.sel)}</b> <span class="muted">· ${pct(p.p_eff)} · παίξ' το από <b>${minOdds(p.fair)}</b></span></div>` : "";
+}
+function verdict(p, o) {
+  if (!o) return `<span class="muted">Γράψε την απόδοση που βρήκες για να σου πω αν αξίζει.</span>`;
+  const e = evOf(1 / p.fair, o);
+  if (e * 100 >= settings.minEv) return `<span class="pos">✅ Αξίζει – EV +${(e * 100).toFixed(1)}%</span>`;
+  if (e >= 0) return `<span class="muted">➖ Οριακή – EV +${(e * 100).toFixed(1)}% (θέλει ≥ ${minOdds(p.fair)})</span>`;
+  return `<span class="ng">❌ Χαμηλή απόδοση – EV ${(e * 100).toFixed(1)}% (θέλει ≥ ${minOdds(p.fair)})</span>`;
+}
+function renderPicks(m, c) {
+  const P = m.picks;
+  if (!P) { c.innerHTML = `<p class="muted center pad">Δεν υπάρχουν προτάσεις.</p>`; return; }
+  const g = m.expected["Γκολ"];
+  let h = `<div class="card note">Αναμενόμενα γκολ: <b style="color:var(--txt)">${esc(short(m.home))} ${g[0].toFixed(2)} – ${g[1].toFixed(2)} ${esc(short(m.away))}</b><br>
+    Πιθανότερα σκορ: ${P.top_scores.map(t => `<span class="chip"><b>${t.score}</b> ${pct(t.p)}</span>`).join(" ")}
+    <div class="small" style="margin-top:8px">Ακόμα και το πιθανότερο σκορ βγαίνει σπάνια (~10%). Γι' αυτό οι προτάσεις καλύπτουν <b>ομάδες σκορ</b>, όχι ένα σκορ.</div></div>`;
+  for (const p of P.picks) {
+    const k = key(m, p), o = odds[k];
+    h += `<div class="card pick" style="border-left:4px solid ${TIER[p.tier][1]}">
+      <div class="small muted">${TIER[p.tier][0]} ${esc(p.title)}</div>
+      <div class="mrow" style="justify-content:space-between;margin-top:4px"><div style="min-width:0"><div class="psel">${esc(p.sel)}</div><div class="small muted">${esc(p.group)}</div></div>
+        <div style="text-align:right;white-space:nowrap"><div class="pp">${pct(p.p_eff)}</div><div class="small muted">δίκαιη ${p.fair.toFixed(2)}</div></div></div>
+      <div class="why">${esc(p.why)}.${p.base != null ? ` Σε έναν μέσο αγώνα θα ήταν ${pct(p.base)}.` : ""}</div>
+      ${p.covers?.length ? `<div class="small" style="margin-top:6px">Κερδίζει με: ${p.covers.map(x => `<span class="chip">${x}</span>`).join(" ")}</div>` : ""}
+      ${p.alt ? `<div class="small muted" style="margin-top:6px">Εναλλακτικά <b style="color:var(--txt)">${esc(p.alt.group)} ${esc(p.alt.sel)}</b>: ${pct(p.alt.p)}, δίκαιη ${p.alt.fair.toFixed(2)}${p.alt.note ? " (" + esc(p.alt.note) + ")" : ""} – παίξ' το από ${minOdds(p.alt.fair)}</div>` : ""}
+      <div class="pbox"><div>Παίξ' το από απόδοση <b>${minOdds(p.fair)}</b> και πάνω</div>
+        <input inputmode="decimal" placeholder="απόδοση" data-pk="${esc(k)}" value="${o ?? ""}"></div>
+      <div class="pv" data-pv="${esc(k)}">${verdict(p, o)}</div>
+      ${o && evOf(1 / p.fair, o) > 0 ? `<button class="btn" style="margin-top:8px" data-bet="${esc(k)}">+ Στοίχημα</button>` : ""}</div>`;
+  }
+  h += `<p class="note small">🟢 Ασφαλής: μεγάλη πιθανότητα, μικρή απόδοση · 🟡 Βασική: η πιο ισορροπημένη · 🔴 Μεγαλύτερη απόδοση: πιο ρισκαδόρικη · 📐 Στατιστικά.<br>
+    Η εφαρμογή διαλέγει όπου <b>αυτός ο αγώνας ξεχωρίζει από έναν μέσο αγώνα</b>. Η «δίκαιη» απόδοση είναι η τιμή όπου δεν κερδίζεις ούτε χάνεις μακροπρόθεσμα· παίζεις μόνο αν ο bookmaker δίνει περισσότερα.</p>`;
+  c.innerHTML = h;
+  c.querySelectorAll("input[data-pk]").forEach(i => i.onchange = () => {
+    const v = parseFloat(i.value.replace(",", "."));
+    if (v > 1) odds[i.dataset.pk] = v; else delete odds[i.dataset.pk];
+    store.set("odds", odds);
+    renderPicks(m, c);
+  });
+  c.querySelectorAll("[data-bet]").forEach(b => b.onclick = () => addBet(m, m.markets.find(x => key(m, x) === b.dataset.bet)));
+}
+
 // ------------------------------------------------------------------ ευκαιρίες
 let vMin = 0.62, vCat = "Όλα";
 function renderValue() {
@@ -214,7 +263,7 @@ function renderValue() {
     <div class="card"><label class="small muted">Ελάχιστη πιθανότητα: <b id="vminl">${pct(vMin)}</b></label>
     <input type="range" min="0.5" max="0.82" step="0.01" value="${vMin}" id="vmin" style="width:100%"></div><div id="strong"></div>`;
   view.innerHTML = h;
-  view.querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/markets`);
+  view.querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/picks`);
   view.querySelectorAll("[data-vc]").forEach(b => b.onclick = () => { vCat = b.dataset.vc; renderValue(); });
   const r = $("#vmin");
   r.oninput = () => { vMin = +r.value; $("#vminl").textContent = pct(vMin); drawStrong(); };
@@ -235,7 +284,7 @@ function drawStrong() {
     <b>${esc(m.home)} – ${esc(m.away)}</b>${picks.map(s => `<div class="mrow" style="justify-content:space-between;margin-top:6px;font-size:13px">
     <span>${esc(s.sel)} <span class="muted small">· ${esc(s.group)}</span></span><span style="white-space:nowrap"><b>${pct(s.p)}</b> <span class="muted">≥${s.fair}</span></span></div>`).join("")}</div>`).join("")
     || `<p class="muted center pad">Καμία επιλογή με αυτά τα φίλτρα.</p>`;
-  $("#strong").querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/markets`);
+  $("#strong").querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/picks`);
 }
 
 // ------------------------------------------------------------------ στοιχήματα
@@ -314,7 +363,7 @@ function route() {
   if (!D) return;
   const [p, id, tab] = location.hash.slice(1).split("/");
   window.scrollTo(0, 0);
-  if (p === "m") renderMatch(id, tab || "markets");
+  if (p === "m") renderMatch(id, tab || "picks");
   else if (p === "value") renderValue();
   else if (p === "bets") renderBets();
   else if (p === "table") renderTable();

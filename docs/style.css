@@ -86,3 +86,10 @@ th small{font-weight:400;font-size:10px}
 .kpi b{display:block;font-size:18px}.kpi span{font-size:11px;color:var(--mut)}
 .note{font-size:13px;color:var(--mut);line-height:1.5}
 .warn{border-left:3px solid var(--warn)}
+.tip{margin-top:9px;font-size:13px;background:var(--card2);border-radius:8px;padding:6px 9px}
+.psel{font-size:17px;font-weight:700}.pp{font-size:20px;font-weight:800}
+.why{font-size:13px;margin-top:8px;color:var(--txt)}
+.pbox{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.pbox input{width:92px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:15px;text-align:center}
+.pv{font-size:13px;margin-top:8px}.pv .pos{color:var(--acc);font-weight:700}.pv .ng{color:var(--bad)}
+.seg button{font-size:13px;padding:8px 4px}

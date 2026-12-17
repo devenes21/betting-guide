@@ -150,7 +150,12 @@ def predict(fits, timing, H, A, inj_h, inj_a, ref_factor=1.0):
         else:
             mk += markets.stat_markets(name, mh, ma, f["phi"], H, A)
     top = sorted(((M[i, j], i, j) for i in range(6) for j in range(6)), reverse=True)[0]
-    return mk, expected, f"{top[1]}-{top[2]}"
+    # «μέσος αγώνας» του πρωταθλήματος (μέσες ομάδες, με έδρα) ως σημείο σύγκρισης
+    AVG = "__league_average__"
+    M_base = markets.score_matrix(*model.expect(fits["goals"], AVG, AVG))
+    expected_base = {name: list(model.expect(fits[k], AVG, AVG)) for k, (_, _, name) in model.STATS.items() if fits.get(k)}
+    picks = markets.recommend(M, M_base, mk, H, A, expected, expected_base)
+    return mk, expected, f"{top[1]}-{top[2]}", picks
 
 
 def backtest(matches):
@@ -232,12 +237,12 @@ def main():
         if s and s.get("referee"):
             referee = s["referee"]
             rf = refs.get(referee, {}).get("factor", 1.0)
-        mk, expected, top = predict(fits, timing, H, A, inj_cache[H], inj_cache[A], rf)
+        mk, expected, top, picks = predict(fits, timing, H, A, inj_cache[H], inj_cache[A], rf)
         g = fits["goals"]
         out_matches.append({
             "id": f["id"], "date": f["date"], "home": H, "away": A, "venue": f["venue"],
             "referee": referee, "referee_info": refs.get(referee) if referee else None,
-            "expected": expected, "likely_score": top, "markets": mk,
+            "expected": expected, "likely_score": top, "markets": mk, "picks": picks,
             "ratings": {t: {"att": round(float(np.exp(g["att"][t])), 2), "def": round(float(np.exp(g["def"][t])), 2)} for t in (H, A)},
             "form": {H: team_form(matches, H), A: team_form(matches, A)},
             "averages": {H: team_averages(matches, H, cur), A: team_averages(matches, A, cur)},

@@ -95,16 +95,20 @@ def goal_markets(lh, la, h1_home, h1_away, cdf, H, A):
         w, pu = _ah(M, line)
         lo = (1 - w - pu)
         if w > 0 and lo > 0:
-            s = f"{line:+g}"
+            s = f"{line:+g}" if line else "0"
             # δίκαιη απόδοση με επιστροφή: (1-push)/win
             out.append({**_sel(g, f"{H} {s}", w), "fair": round((1 - pu) / w, 2),
                         **({"note": f"επιστροφή {100 * pu:.0f}%"} if pu > 1e-4 else {})})
-            out.append({**_sel(g, f"{A} {-line:+g}", lo), "fair": round((1 - pu) / lo, 2),
+            out.append({**_sel(g, f"{A} {-line:+g}" if line else f"{A} 0", lo), "fair": round((1 - pu) / lo, 2),
                         **({"note": f"επιστροφή {100 * pu:.0f}%"} if pu > 1e-4 else {})})
     g = "Ευρωπαϊκό χάντικαπ"
     for k in (1, 2):
         out += [_sel(g, f"{H} -{k}", M[d > k].sum()), _sel(g, f"Ισοπ. (-{k})", M[d == k].sum()),
                 _sel(g, f"{A} +{k}", M[d < k].sum())]
+
+    g = "Συνδυασμοί"
+    for sel, cond in combo_conditions(H, A):
+        out.append(_sel(g, sel, M[cond(i, j)].sum()))
 
     g = "Ακριβές σκορ"
     flat = sorted(((M[a, b], a, b) for a in range(7) for b in range(7)), reverse=True)[:12]
@@ -215,3 +219,134 @@ def normal_markets(name, mh, ma, sd_team, H, A, step):
         po = 1 - norm.cdf(L, tot, sd)
         out += [_sel(g, f"Over {L:g}", po), _sel(g, f"Under {L:g}", 1 - po)]
     return out
+
+
+# ---------------------------------------------------------------- προτάσεις «τι να παίξω»
+def combo_conditions(H, A):
+    return [
+        (f"1 & Over 1.5", lambda i, j: (i > j) & (i + j > 1.5)),
+        (f"1 & Over 2.5", lambda i, j: (i > j) & (i + j > 2.5)),
+        (f"1 & Under 3.5", lambda i, j: (i > j) & (i + j < 3.5)),
+        (f"2 & Over 1.5", lambda i, j: (j > i) & (i + j > 1.5)),
+        (f"2 & Over 2.5", lambda i, j: (j > i) & (i + j > 2.5)),
+        (f"1X & Under 3.5", lambda i, j: (i >= j) & (i + j < 3.5)),
+        (f"X2 & Under 3.5", lambda i, j: (j >= i) & (i + j < 3.5)),
+        (f"1X & Over 1.5", lambda i, j: (i >= j) & (i + j > 1.5)),
+        (f"X2 & Over 1.5", lambda i, j: (j >= i) & (i + j > 1.5)),
+        (f"X & Under 2.5", lambda i, j: (i == j) & (i + j < 2.5)),
+    ]
+
+
+def _candidates(H, A):
+    """(ομάδα αγοράς, επιλογή, συνθήκη κέρδους, συνθήκη επιστροφής, οικογένεια, εξήγηση)."""
+    W = lambda i, j: i > j
+    c = [
+        ("Τελικό αποτέλεσμα (1X2)", f"1 ({H})", W, None, "res", f"νίκη {H}"),
+        ("Τελικό αποτέλεσμα (1X2)", f"2 ({A})", lambda i, j: j > i, None, "res", f"νίκη {A}"),
+        ("Τελικό αποτέλεσμα (1X2)", "X", lambda i, j: i == j, None, "res", "ισοπαλία"),
+        ("Διπλή ευκαιρία", "1X", lambda i, j: i >= j, None, "res", f"η {H} να μη χάσει"),
+        ("Διπλή ευκαιρία", "X2", lambda i, j: j >= i, None, "res", f"η {A} να μη χάσει"),
+        ("Ισοπαλία όχι στοίχημα (DNB)", f"1 ({H})", W, lambda i, j: i == j, "res", f"νίκη {H} – αν έρθει Χ παίρνεις τα λεφτά πίσω"),
+        ("Ισοπαλία όχι στοίχημα (DNB)", f"2 ({A})", lambda i, j: j > i, lambda i, j: i == j, "res", f"νίκη {A} – αν έρθει Χ παίρνεις τα λεφτά πίσω"),
+        ("Ευρωπαϊκό χάντικαπ", f"{H} -1", lambda i, j: i - j >= 2, None, "hcp", f"η {H} να κερδίσει με 2+ γκολ διαφορά"),
+        ("Ευρωπαϊκό χάντικαπ", f"{H} -2", lambda i, j: i - j >= 3, None, "hcp", f"η {H} να κερδίσει με 3+ γκολ διαφορά"),
+        ("Ευρωπαϊκό χάντικαπ", f"{A} +1", lambda i, j: i - j <= 0, None, "hcp", f"η {A} να μη χάσει (ξεκινά με +1)"),
+        ("Ευρωπαϊκό χάντικαπ", f"{A} +2", lambda i, j: i - j <= 1, None, "hcp", f"η {A} να μη χάσει με 2+ γκολ διαφορά"),
+        ("Ευρωπαϊκό χάντικαπ", f"{A} -1", lambda i, j: j - i >= 2, None, "hcp", f"η {A} να κερδίσει με 2+ γκολ διαφορά"),
+        ("Ασιατικό χάντικαπ", f"{H} -1", lambda i, j: i - j >= 2, lambda i, j: i - j == 1, "hcp", f"νίκη {H} με 2+ = κέρδος, με 1 γκολ = επιστροφή"),
+        ("Ασιατικό χάντικαπ", f"{A} -1", lambda i, j: j - i >= 2, lambda i, j: j - i == 1, "hcp", f"νίκη {A} με 2+ = κέρδος, με 1 γκολ = επιστροφή"),
+        ("Ασιατικό χάντικαπ", f"{A} +1", lambda i, j: j >= i, lambda i, j: i - j == 1, "hcp", f"{A} νίκη/ισοπαλία = κέρδος, ήττα με 1 = επιστροφή"),
+        ("Ασιατικό χάντικαπ", f"{H} +1", lambda i, j: i >= j, lambda i, j: j - i == 1, "hcp", f"{H} νίκη/ισοπαλία = κέρδος, ήττα με 1 = επιστροφή"),
+    ]
+    for L in (1.5, 2.5, 3.5):
+        c.append(("Over/Under γκολ", f"Over {L}", lambda i, j, L=L: i + j > L, None, "goals", f"{int(L + .5)}+ γκολ στο ματς"))
+        c.append(("Over/Under γκολ", f"Under {L}", lambda i, j, L=L: i + j < L, None, "goals", f"έως {int(L - .5)} γκολ στο ματς"))
+    c += [
+        ("Goal/Goal (G/G)", "G/G Ναι", lambda i, j: (i > 0) & (j > 0), None, "btts", "να σκοράρουν και οι δύο"),
+        ("Goal/Goal (G/G)", "G/G Όχι (NG)", lambda i, j: (i == 0) | (j == 0), None, "btts", "τουλάχιστον μία ομάδα να μη σκοράρει"),
+        ("Goal/Goal (G/G)", "G/G & Over 2.5", lambda i, j: (i > 0) & (j > 0) & (i + j > 2), None, "btts", "G/G με 3+ γκολ"),
+        ("Γκολ ομάδας", f"{H} Over 1.5", lambda i, j: i >= 2, None, "team", f"η {H} να βάλει 2+"),
+        ("Γκολ ομάδας", f"{A} Over 1.5", lambda i, j: j >= 2, None, "team", f"η {A} να βάλει 2+"),
+        ("Γκολ ομάδας", f"{H} Under 1.5", lambda i, j: i <= 1, None, "team", f"η {H} να βάλει έως 1"),
+        ("Γκολ ομάδας", f"{A} Under 1.5", lambda i, j: j <= 1, None, "team", f"η {A} να βάλει έως 1"),
+        ("Γκολ ομάδας", f"{H} Over 0.5", lambda i, j: i >= 1, None, "team", f"η {H} να σκοράρει"),
+        ("Γκολ ομάδας", f"{A} Over 0.5", lambda i, j: j >= 1, None, "team", f"η {A} να σκοράρει"),
+        ("Καθαρή εστία / νίκη χωρίς παθητικό", f"{H} νίκη χωρίς δεχθέν", lambda i, j: (i > j) & (j == 0), None, "res2", f"νίκη {H} χωρίς να δεχτεί γκολ"),
+        ("Καθαρή εστία / νίκη χωρίς παθητικό", f"{A} νίκη χωρίς δεχθέν", lambda i, j: (j > i) & (i == 0), None, "res2", f"νίκη {A} χωρίς να δεχτεί γκολ"),
+    ]
+    explain = {
+        "1 & Over 1.5": f"νίκη {H} και 2+ γκολ στο ματς", "1 & Over 2.5": f"νίκη {H} και 3+ γκολ στο ματς",
+        "1 & Under 3.5": f"νίκη {H} με έως 3 γκολ στο ματς", "2 & Over 1.5": f"νίκη {A} και 2+ γκολ στο ματς",
+        "2 & Over 2.5": f"νίκη {A} και 3+ γκολ στο ματς", "1X & Under 3.5": f"η {H} να μη χάσει, έως 3 γκολ",
+        "X2 & Under 3.5": f"η {A} να μη χάσει, έως 3 γκολ", "1X & Over 1.5": f"η {H} να μη χάσει, 2+ γκολ",
+        "X2 & Over 1.5": f"η {A} να μη χάσει, 2+ γκολ", "X & Under 2.5": "ισοπαλία 0-0 ή 1-1",
+    }
+    for sel, cond in combo_conditions(H, A):
+        c.append(("Συνδυασμοί", sel, cond, None, "combo", explain[sel]))
+    return c
+
+
+def _peff(M, win, push):
+    i, j = np.indices(M.shape)
+    w = M[win(i, j)].sum()
+    pu = M[push(i, j)].sum() if push else 0.0
+    return w / (1 - pu) if pu < 1 else 0.0
+
+
+TIERS = [  # (κλειδί, τίτλος, ελάχ. πιθ., μέγ. πιθ., στόχος)
+    ("safe", "Ασφαλής επιλογή", 0.66, 0.85, 0.74),
+    ("main", "Βασική πρόταση", 0.48, 0.66, 0.56),
+    ("risk", "Μεγαλύτερη απόδοση", 0.28, 0.48, 0.38),
+]
+
+
+def recommend(M, M_base, mk, H, A, expected, expected_base):
+    """Διαλέγει τι να παίξεις χωρίς αποδόσεις: σε κάθε «ζώνη» πιθανότητας προτιμά την επιλογή
+    όπου αυτός ο αγώνας διαφέρει περισσότερο από έναν μέσο αγώνα του πρωταθλήματος
+    (εκεί υπάρχει πληροφορία που μπορεί να μην έχει αποτυπωθεί πλήρως στις αποδόσεις)."""
+    n = M.shape[0]
+    flat = sorted(((M[a, b], a, b) for a in range(n) for b in range(n)), reverse=True)
+    top = flat[:8]
+    lookup = {(s["group"], s["sel"]): s for s in mk}
+    cands = []
+    for group, sel, win, push, fam, why in _candidates(H, A):
+        s = lookup.get((group, sel))
+        if not s:
+            continue
+        p_eff = _peff(M, win, push)
+        base = _peff(M_base, win, push)
+        cands.append({"group": group, "sel": sel, "p": s["p"], "p_eff": round(float(p_eff), 4), "fair": s["fair"],
+                      "fam": fam, "why": why, "note": s.get("note"), "base": round(float(base), 4),
+                      "covers": [f"{a}-{b}" for _, a, b in top if bool(win(a, b))]})
+    picks, used = [], set()
+    for key, title, lo, hi, target in TIERS:
+        best, bs = None, -9
+        for c in cands:
+            if not (lo <= c["p_eff"] <= hi) or c["fam"] in used:
+                continue
+            score = (c["p_eff"] - c["base"]) - 0.5 * abs(c["p_eff"] - target)
+            if score > bs:
+                best, bs = c, score
+        if best:
+            used.add(best["fam"])
+            pk = {**best, "tier": key, "title": title}
+            other = {"Ασιατικό χάντικαπ": "Ευρωπαϊκό χάντικαπ", "Ευρωπαϊκό χάντικαπ": "Ασιατικό χάντικαπ"}.get(best["group"])
+            alt = lookup.get((other, best["sel"])) if other else None
+            if alt:
+                pk["alt"] = {"group": alt["group"], "sel": alt["sel"], "p": alt["p"], "fair": alt["fair"], "note": alt.get("note")}
+            picks.append(pk)
+    # στατιστικές: η πλευρά (Over/Under) προς την οποία αποκλίνει ο αγώνας από τον μέσο όρο
+    for name in ("Κόρνερ", "Κίτρινες κάρτες", "Σουτ στον στόχο"):
+        if name not in expected:
+            continue
+        e, eb = sum(expected[name]), sum(expected_base[name])
+        side = "Over" if e >= eb else "Under"
+        opts = [s for s in mk if s["group"] == f"{name} – σύνολο" and s["sel"].startswith(side) and 0.55 <= s["p"] <= 0.8]
+        if not opts:
+            continue
+        s = min(opts, key=lambda s: abs(s["p"] - 0.66))
+        x = expected[name]
+        picks.append({"group": s["group"], "sel": s["sel"], "p": s["p"], "p_eff": s["p"], "fair": s["fair"],
+                      "tier": "stat", "title": name, "covers": [],
+                      "why": f"αναμένονται {e:.1f} ({H} {x[0]:.1f}, {A} {x[1]:.1f}) – μέσος αγώνας {eb:.1f}"})
+    return {"top_scores": [{"score": f"{a}-{b}", "p": round(float(p), 4)} for p, a, b in top[:6]], "picks": picks}
