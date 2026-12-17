@@ -93,7 +93,8 @@ def expect(fit, home, away):
     return float(lh), float(la)
 
 
-def add_xg_proxy(matches):
+def add_xg_proxy(matches, coef=None, xg_weight=None):
+    xw = XG_WEIGHT if xg_weight is None else xg_weight
     """Όπου λείπει xG (παλαιότερες σεζόν), το εκτιμά από σουτ/σουτ στον στόχο
     με γραμμική παλινδρόμηση στους αγώνες που έχουν πραγματικό xG."""
     X, y = [], []
@@ -102,14 +103,16 @@ def add_xg_proxy(matches):
             if m.get(xg) is not None and m.get(s) is not None:
                 X.append([m[st], m[s] - m[st]])
                 y.append(m[xg])
-    coef = np.linalg.lstsq(np.array(X), np.array(y), rcond=None)[0] if len(X) > 50 else np.array([0.3, 0.04])
+    if coef is None:
+        coef = np.linalg.lstsq(np.array(X), np.array(y), rcond=None)[0] if len(X) > 50 else np.array([0.2, 0.07])
+    coef = np.asarray(coef)
     for m in matches:
         for s, st, xg in (("hs", "hst", "hxg"), ("as", "ast", "axg")):
             m[xg + "_src"] = "xg" if m.get(xg) is not None else "proxy"
             if m.get(xg) is None and m.get(s) is not None:
                 m[xg] = float(coef[0] * m[st] + coef[1] * (m[s] - m[st]))
-        m["h_gt"] = XG_WEIGHT * m["hxg"] + (1 - XG_WEIGHT) * m["hg"] if m.get("hxg") is not None else m["hg"]
-        m["a_gt"] = XG_WEIGHT * m["axg"] + (1 - XG_WEIGHT) * m["ag"] if m.get("axg") is not None else m["ag"]
+        m["h_gt"] = xw * m["hxg"] + (1 - xw) * m["hg"] if m.get("hxg") is not None else m["hg"]
+        m["a_gt"] = xw * m["axg"] + (1 - xw) * m["ag"] if m.get("axg") is not None else m["ag"]
     return [float(c) for c in coef]
 
 
@@ -118,6 +121,15 @@ def promoted_prior(matches, current_season):
     prev = {m["home"] for m in matches if m["season"] != current_season}
     cur = {m["home"] for m in matches if m["season"] == current_season}
     return {t: (-0.25, 0.25) for t in cur - prev}
+
+
+def uefa_prior(matches, prior_by_comp):
+    """Ευρώπη: αρχική δύναμη ανάλογα με την πιο πρόσφατη διοργάνωση που έπαιξε η ομάδα."""
+    last = {}
+    for m in sorted(matches, key=lambda m: m["date"]):
+        for t in (m["home"], m["away"]):
+            last[t] = m["comp"]
+    return {t: prior_by_comp.get(c, (0, 0)) for t, c in last.items()}
 
 
 # ---------------------------------------------------------------- χρονισμός γκολ

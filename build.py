@@ -10,30 +10,34 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 
 from bettor import fetch, markets, model
-from bettor.config import CACHE, OUT, SEASONS, XG_WEIGHT
+from bettor.config import CACHE, LEAGUES, MODELS, OUT, RIDGE, SEASONS, UEFA_PRIOR, XG_WEIGHT
 
 
-def load_matches():
-    rows = fetch.football_data()
-    detail = fetch.espn_events(rows)
-    for r in rows:
-        d = detail.get((r["date"], r["home"]))
-        r["goals"] = None
-        if d:
-            for side, pre in (("home", "h_"), ("away", "a_")):
-                for k, v in d["teams"].get(side, {}).get("stats", {}).items():
-                    r[pre + k] = v
-            r["goals"] = d["goals"]
-            if not r["referee"] and d.get("referee"):
-                r["referee"] = d["referee"]
+def load_model_data(key, cfg, coef=None):
+    """Όλοι οι ολοκληρωμένοι αγώνες ενός μοντέλου, σε κοινή μορφή."""
+    if cfg["fd"]:
+        rows = fetch.football_data(cfg["fd"])
+        n = fetch.join_fd_espn(rows, cfg["espn"][0])
+        print(f"  {key}: {len(rows)} αγώνες football-data, {n} ενώθηκαν με ESPN")
+        cur = SEASONS[-1][0]
+        for r in rows:
+            r.setdefault("goals", None)
+        prior = model.promoted_prior(rows, cur)
+    else:
+        rows = []
+        for lg in cfg["espn"]:
+            r, _ = fetch.espn_matches(lg)
+            rows += r
+        print(f"  {key}: {len(rows)} ευρωπαϊκοί αγώνες από ESPN")
+        cur = str(SEASONS[-1][1])
+        prior = model.uefa_prior(rows, UEFA_PRIOR)
     rows.sort(key=lambda r: r["date"])
-    return rows
+    coef = model.add_xg_proxy(rows, coef, cfg.get("xg_weight"))
+    return rows, cur, prior, coef
 
 
-def fit_all(matches, ref_date):
-    cur = SEASONS[-1][0]
-    prior = model.promoted_prior(matches, cur)
-    fits = {"goals": model.fit_rates(matches, "h_gt", "a_gt", ref_date, prior)}
+def fit_all(matches, ref_date, prior, ridge=RIDGE):
+    fits = {"goals": model.fit_rates(matches, "h_gt", "a_gt", ref_date, prior, ridge=ridge)}
     for k, (hk, ak, _) in model.STATS.items():
         fits[k] = model.fit_rates(matches, hk, ak, ref_date, prior if k in ("shots", "sot") else None)
     return fits
@@ -47,6 +51,7 @@ def team_form(matches, team, n=6):
         gf, ga = (m["hg"], m["ag"]) if home else (m["ag"], m["hg"])
         xf, xa = (m.get("hxg"), m.get("axg")) if home else (m.get("axg"), m.get("hxg"))
         out.append({"date": m["date"], "opp": m["away"] if home else m["home"], "ha": "Ε" if home else "Φ",
+                    "comp": COMP_SHORT.get(m.get("comp") or m.get("_model"), ""),
                     "score": f"{gf}-{ga}", "res": "Ν" if gf > ga else ("Ι" if gf == ga else "Η"),
                     "xg": None if xf is None else round(xf, 2), "xga": None if xa is None else round(xa, 2),
                     "xg_real": (m["hxg_src"] if home else m["axg_src"]) == "xg"})
@@ -119,6 +124,9 @@ def h2h(matches, a, b, n=6):
              "cards": None if m.get("hy") is None else int(m["hy"] + m["ay"])} for m in reversed(g)]
 
 
+COMP_SHORT = {"epl": "PL", "gre": "SL", "uefa.champions": "UCL", "uefa.europa": "UEL", "uefa.europa.conf": "UECL"}
+
+
 def predict(fits, timing, H, A, inj_h, inj_a, ref_factor=1.0):
     lh, la = model.expect(fits["goals"], H, A)
     lh *= inj_h["att_mult"] * inj_a["def_mult"]
@@ -154,21 +162,24 @@ def predict(fits, timing, H, A, inj_h, inj_a, ref_factor=1.0):
     AVG = "__league_average__"
     M_base = markets.score_matrix(*model.expect(fits["goals"], AVG, AVG))
     expected_base = {name: list(model.expect(fits[k], AVG, AVG)) for k, (_, _, name) in model.STATS.items() if fits.get(k)}
-    picks = markets.recommend(M, M_base, mk, H, A, expected, expected_base)
+    phis = {name: fits[k]["phi"] for k, (_, _, name) in model.STATS.items() if fits.get(k)}
+    picks = markets.recommend(M, M_base, mk, H, A, expected, expected_base, phis)
     return mk, expected, f"{top[1]}-{top[2]}", picks
 
 
-def backtest(matches):
+def backtest(matches, prior, ridge=RIDGE):
     """Walk-forward: για κάθε εβδομάδα εκπαιδεύει μόνο με προηγούμενα δεδομένα και προβλέπει."""
-    cur = SEASONS[-1][0]
-    prev = SEASONS[-2][0]
-    test = [m for m in matches if m["season"] in (prev, cur) and m["date"] >= f"20{prev[:2]}-10-01"]
+    last = date.fromisoformat(matches[-1]["date"])
+    start = (last - timedelta(days=440)).isoformat()
+    test = [m for m in matches if m["date"] >= start]
     weeks = sorted({(date.fromisoformat(m["date"]) - timedelta(days=date.fromisoformat(m["date"]).weekday())).isoformat()
                     for m in test})
     res = []
     for wk in weeks:
         end = (date.fromisoformat(wk) + timedelta(days=7)).isoformat()
-        fit = model.fit_rates(matches, "h_gt", "a_gt", wk, model.promoted_prior(matches, cur))
+        fit = model.fit_rates(matches, "h_gt", "a_gt", wk, prior, ridge=ridge)
+        if not fit:
+            continue
         for m in test:
             if wk <= m["date"] < end:
                 lh, la = model.expect(fit, m["home"], m["away"])
@@ -181,20 +192,19 @@ def backtest(matches):
                 if all(oc):
                     pb = 1 / np.array(oc)
                     pb = pb / pb.sum()
-                po = M[i + j > 2.5].sum()
-                res.append({"p": p, "o": o, "pb": pb, "po": po, "over": m["hg"] + m["ag"] > 2.5,
+                res.append({"p": p, "o": o, "pb": pb, "po": M[i + j > 2.5].sum(), "over": m["hg"] + m["ag"] > 2.5,
                             "pbt": M[(i > 0) & (j > 0)].sum(), "bt": m["hg"] > 0 and m["ag"] > 0})
-    ll = lambda arr: float(np.mean(arr))
+    mean = lambda arr: round(float(np.mean(arr)), 4) if len(arr) else None
     with_b = [r for r in res if r["pb"] is not None]
     rep = {
         "matches": len(res),
-        "logloss_model": round(ll([-np.log(r["p"][r["o"]]) for r in with_b]), 4),
-        "logloss_bookmaker": round(ll([-np.log(r["pb"][r["o"]]) for r in with_b]), 4),
+        "logloss_model": mean([-np.log(r["p"][r["o"]]) for r in res]),
+        "logloss_model_vs": mean([-np.log(r["p"][r["o"]]) for r in with_b]),
+        "logloss_bookmaker": mean([-np.log(r["pb"][r["o"]]) for r in with_b]),
         "logloss_uniform": round(float(np.log(3)), 4),
-        "brier_over25": round(ll([(r["po"] - r["over"]) ** 2 for r in res]), 4),
-        "brier_btts": round(ll([(r["pbt"] - r["bt"]) ** 2 for r in res]), 4),
+        "brier_over25": mean([(r["po"] - r["over"]) ** 2 for r in res]),
+        "brier_btts": mean([(r["pbt"] - r["bt"]) ** 2 for r in res]),
     }
-    # βαθμονόμηση: όταν το μοντέλο λέει Χ%, πόσο συχνά συμβαίνει;
     cal = []
     allp = [(r["p"][k], r["o"] == k) for r in res for k in range(3)] + [(r["po"], r["over"]) for r in res]
     for lo in np.arange(0, 1, 0.1):
@@ -205,69 +215,113 @@ def backtest(matches):
     return rep
 
 
+def team_counts(matches, ref):
+    since = (date.fromisoformat(ref) - timedelta(days=400)).isoformat()
+    c = {}
+    for m in matches:
+        if m["date"] >= since:
+            for t in (m["home"], m["away"]):
+                c[t] = c.get(t, 0) + 1
+    return c
+
+
 def main():
     CACHE.mkdir(exist_ok=True)
+    (CACHE / "espn").mkdir(exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    print("• Δεδομένα αγώνων…")
-    matches = load_matches()
-    coef = model.add_xg_proxy(matches)
     today = datetime.now(timezone.utc).date()
     ref = (today + timedelta(days=1)).isoformat()
-    print(f"  {len(matches)} αγώνες, xG proxy = {coef[0]:.3f}·σουτ στόχο + {coef[1]:.3f}·άλλα σουτ")
-    print("• Εκπαίδευση μοντέλων…")
-    fits = fit_all(matches, ref)
-    timing = model.goal_timing(matches)
-    refs, _ = model.referee_factors(matches)
-    print("• Πρόγραμμα & τραυματισμοί…")
-    fx = fetch.fixtures()
+    do_bt = "--backtest" in sys.argv
+    print("• Δεδομένα αγώνων…")
+    data, coef = {}, None
+    for key in ("epl", "gre", "uefa"):
+        rows, cur, prior, c = load_model_data(key, MODELS[key], coef if key == "uefa" else None)
+        if key == "epl":
+            coef = c
+        for r in rows:
+            r["_model"] = key
+        data[key] = (rows, cur, prior)
+    all_rows = sorted((r for v in data.values() for r in v[0]), key=lambda r: r["date"])
     players = fetch.fpl_players()
-    cur = SEASONS[-1][0]
-    known = set(fits["goals"]["teams"])
-    out_matches = []
-    inj_cache = {}
-    for f in fx:
-        H, A = f["home"], f["away"]
-        if H not in known or A not in known:
-            continue
-        for t in (H, A):
-            if t not in inj_cache:
-                inj_cache[t] = model.injury_impact(players, t, today)
-        referee, rf = None, 1.0
-        s = fetch._summary(f["id"]) if (datetime.fromisoformat(f["date"].replace("Z", "+00:00")).date() - today).days <= 3 else None
-        if s and s.get("referee"):
-            referee = s["referee"]
-            rf = refs.get(referee, {}).get("factor", 1.0)
-        mk, expected, top, picks = predict(fits, timing, H, A, inj_cache[H], inj_cache[A], rf)
-        g = fits["goals"]
-        out_matches.append({
-            "id": f["id"], "date": f["date"], "home": H, "away": A, "venue": f["venue"],
-            "referee": referee, "referee_info": refs.get(referee) if referee else None,
-            "expected": expected, "likely_score": top, "markets": mk, "picks": picks,
-            "ratings": {t: {"att": round(float(np.exp(g["att"][t])), 2), "def": round(float(np.exp(g["def"][t])), 2)} for t in (H, A)},
-            "form": {H: team_form(matches, H), A: team_form(matches, A)},
-            "averages": {H: team_averages(matches, H, cur), A: team_averages(matches, A, cur)},
-            "injuries": {H: inj_cache[H], A: inj_cache[A]},
-            "h2h": h2h(matches, H, A),
-        })
-    data = {
-        "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-        "league": "Premier League", "season": f"20{cur[:2]}/{cur[2:]}",
-        "model": {"xg_weight": XG_WEIGHT, "home_adv": round(float(np.exp(fits["goals"]["home"])), 3),
-                  "goal_first_half_share": round(timing["first_half"], 3), "n_matches": len(matches),
-                  "dispersion": {k: round(v["phi"], 2) for k, v in fits.items() if v}},
-        "table": table(matches, cur),
-        "matches": out_matches,
-    }
-    bt_path = OUT / "backtest.json"
-    if "--backtest" in sys.argv:
-        print("• Έλεγχος ακρίβειας (backtest)…")
-        bt = backtest(matches)
-        bt_path.write_text(json.dumps(bt, ensure_ascii=False, indent=1), "utf-8")
-        print("  ", {k: v for k, v in bt.items() if k != "calibration"})
-    if bt_path.exists():
-        data["backtest"] = json.loads(bt_path.read_text("utf-8"))
-    (OUT / "predictions.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    print(f"✓ {len(out_matches)} αγώνες → {OUT / 'predictions.json'}")
+    fpl_teams = {p["team"] for p in players}
+    index = {"updated": datetime.now(timezone.utc).isoformat(timespec="minutes"), "leagues": [], "matches": []}
+    for mkey, (rows, cur, prior) in data.items():
+        print(f"• Μοντέλο {mkey}…")
+        ridge = MODELS[mkey].get("ridge", RIDGE)
+        fits = fit_all(rows, ref, prior, ridge)
+        timing = model.goal_timing(rows)
+        refs, _ = model.referee_factors(rows)
+        counts = team_counts(rows, ref)
+        bt_path = OUT / f"backtest_{mkey}.json"
+        if do_bt:
+            bt = backtest(rows, prior, ridge)
+            bt_path.write_text(json.dumps(bt, ensure_ascii=False, indent=1), "utf-8")
+            print("   backtest:", {k: v for k, v in bt.items() if k != "calibration"})
+        bt = json.loads(bt_path.read_text("utf-8")) if bt_path.exists() else None
+        model_info = {"xg_weight": MODELS[mkey].get("xg_weight", XG_WEIGHT), "home_adv": round(float(np.exp(fits["goals"]["home"])), 3),
+                      "goal_first_half_share": round(timing["first_half"], 3), "n_matches": len(rows),
+                      "xg_real": sum(1 for r in rows if r.get("hxg_src") == "xg"),
+                      "injuries": mkey == "epl"}
+        for lkey, (lm, espn_code, lname, flag, days) in LEAGUES.items():
+            if lm != mkey:
+                continue
+            fx = fetch.fixtures(espn_code, days)
+            out = []
+            inj_cache = {}
+            for f in fx:
+                H, A = f["home"], f["away"]
+                for t in (H, A):
+                    if t not in inj_cache:
+                        inj_cache[t] = model.injury_impact(players, t, today)
+                        inj_cache[t]["available"] = t in fpl_teams
+                referee, rf = None, 1.0
+                kick = datetime.fromisoformat(f["date"].replace("Z", "+00:00")).date()
+                if (kick - today).days <= 3:
+                    s = fetch.summary(espn_code, f["id"], store=False)
+                    if s and s.get("referee"):
+                        referee = s["referee"]
+                        rf = refs.get(referee, {}).get("factor", 1.0)
+                mk, expected, top, picks = predict(fits, timing, H, A, inj_cache[H], inj_cache[A], rf)
+                g = fits["goals"]
+                rel = min(counts.get(H, 0), counts.get(A, 0))
+                full = {
+                    "id": f["id"], "league": lkey, "date": f["date"], "home": H, "away": A, "venue": f["venue"],
+                    "referee": referee, "referee_info": refs.get(referee) if referee else None,
+                    "expected": expected, "likely_score": top, "markets": mk, "picks": picks, "data_n": rel,
+                    "ratings": {t: {"att": round(float(np.exp(g["att"].get(t, 0))), 2),
+                                    "def": round(float(np.exp(g["def"].get(t, 0))), 2)} for t in (H, A)},
+                    "form": {H: team_form(all_rows, H), A: team_form(all_rows, A)},
+                    "averages": {H: team_averages(rows, H, cur), A: team_averages(rows, A, cur)},
+                    "injuries": {H: inj_cache[H], A: inj_cache[A]},
+                    "h2h": h2h(all_rows, H, A),
+                }
+                out.append(full)
+                p3 = [s["p"] for s in mk if s["group"].startswith("Τελικό")]
+                index["matches"].append({
+                    "id": f["id"], "league": lkey, "date": f["date"], "home": H, "away": A,
+                    "p": p3, "xg": expected["Γκολ"], "likely_score": top, "data_n": rel,
+                    "corners": round(sum(expected.get("Κόρνερ", [0, 0])), 1),
+                    "cards": round(sum(expected.get("Κίτρινες κάρτες", [0, 0])), 1),
+                    "o25": next(s["p"] for s in mk if s["sel"] == "Over 2.5" and s["group"] == "Over/Under γκολ"),
+                    "btts": next(s["p"] for s in mk if s["sel"] == "G/G Ναι"),
+                    "inj": len(inj_cache[H]["list"]) + len(inj_cache[A]["list"]),
+                    "picks": [{k: v for k, v in pk.items() if k in ("tier", "title", "group", "sel", "p_eff", "fair", "base", "why", "score")}
+                              for pk in picks["picks"]],
+                })
+            if lkey in ("epl", "gre"):
+                tab = table(rows, cur)
+            else:
+                tab = table([r for r in rows if r.get("comp") == espn_code and r.get("stage") == "league-phase"], cur)
+            (OUT / f"{lkey}.json").write_text(json.dumps({
+                "league": lkey, "name": lname, "season": cur, "model": model_info, "backtest": bt,
+                "table": tab, "matches": out}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+            index["leagues"].append({"key": lkey, "name": lname, "flag": flag, "n": len(out)})
+            print(f"  ✓ {lname}: {len(out)} αγώνες")
+    index["matches"].sort(key=lambda m: m["date"])
+    (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    for old in ("predictions.json", "backtest.json"):
+        (OUT / old).unlink(missing_ok=True)
+    print(f"✓ σύνολο {len(index['matches'])} αγώνες")
 
 
 if __name__ == "__main__":

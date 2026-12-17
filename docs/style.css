@@ -93,3 +93,15 @@ th small{font-weight:400;font-size:10px}
 .pbox input{width:92px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:15px;text-align:center}
 .pv{font-size:13px;margin-top:8px}.pv .pos{color:var(--acc);font-weight:700}.pv .ng{color:var(--bad)}
 .seg button{font-size:13px;padding:8px 4px}
+.lchips{display:flex;gap:6px;overflow-x:auto;margin:4px 0 6px;padding-bottom:4px;scrollbar-width:none}
+.lchip{flex:none;background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:20px;padding:6px 11px;font-size:13px;cursor:pointer}
+.lchip span{font-size:11px;opacity:.7}.lchip.on{border-color:var(--acc);color:var(--txt);background:var(--card2)}
+.top-board{background:linear-gradient(160deg,#1d3a2f,#182029 60%);border:1px solid #2d5a48;border-radius:14px;padding:12px;margin-bottom:12px}
+.tb-h{font-weight:800;letter-spacing:.03em;font-size:15px;margin-bottom:8px}
+.tb-w{display:flex;gap:4px;overflow-x:auto;margin-bottom:6px}
+.tb-w button{flex:none;background:rgba(0,0,0,.25);border:1px solid var(--line);color:var(--mut);border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer}
+.tb-w button.on{color:var(--txt);border-color:var(--acc)}
+.tb-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.07);cursor:pointer}
+.tb-n{width:24px;height:24px;border-radius:50%;background:var(--acc2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
+.tb-b{flex:1;min-width:0}.tb-sel{font-weight:700;font-size:15px;margin:1px 0}
+.tb-r{text-align:right;white-space:nowrap}.tb-r b{font-size:15px}.acc{color:var(--acc)}

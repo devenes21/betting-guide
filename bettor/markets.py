@@ -300,7 +300,7 @@ TIERS = [  # (κλειδί, τίτλος, ελάχ. πιθ., μέγ. πιθ., σ
 ]
 
 
-def recommend(M, M_base, mk, H, A, expected, expected_base):
+def recommend(M, M_base, mk, H, A, expected, expected_base, phis=None):
     """Διαλέγει τι να παίξεις χωρίς αποδόσεις: σε κάθε «ζώνη» πιθανότητας προτιμά την επιλογή
     όπου αυτός ο αγώνας διαφέρει περισσότερο από έναν μέσο αγώνα του πρωταθλήματος
     (εκεί υπάρχει πληροφορία που μπορεί να μην έχει αποτυπωθεί πλήρως στις αποδόσεις)."""
@@ -346,7 +346,16 @@ def recommend(M, M_base, mk, H, A, expected, expected_base):
             continue
         s = min(opts, key=lambda s: abs(s["p"] - 0.66))
         x = expected[name]
+        L = float(s["sel"].split()[1])
+        phi = (phis or {}).get(name, 1.0)
+        K = np.arange(0, 80)
+        bt = np.convolve(_dist(expected_base[name][0], phi, K), _dist(expected_base[name][1], phi, K))
+        po = float(bt[np.arange(len(bt)) > L].sum())
+        base = po if side == "Over" else 1 - po
         picks.append({"group": s["group"], "sel": s["sel"], "p": s["p"], "p_eff": s["p"], "fair": s["fair"],
-                      "tier": "stat", "title": name, "covers": [],
+                      "tier": "stat", "title": name, "covers": [], "base": round(base, 4),
                       "why": f"αναμένονται {e:.1f} ({H} {x[0]:.1f}, {A} {x[1]:.1f}) – μέσος αγώνας {eb:.1f}"})
+    for pk in picks:
+        # βαθμός για το «Top της ημέρας»: πόσο ξεχωρίζει ο αγώνας + πόσο σίγουρο είναι
+        pk["score"] = round(float((pk["p_eff"] - pk["base"]) + 0.5 * (pk["p_eff"] - 0.6)), 4)
     return {"top_scores": [{"score": f"{a}-{b}", "p": round(float(p), 4)} for p, a, b in top[:6]], "picks": picks}

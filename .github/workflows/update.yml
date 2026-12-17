@@ -21,7 +21,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Build
         run: |
-          if [ "$(date +%u)" = "1" ] || [ ! -f docs/data/backtest.json ]; then python build.py --backtest; else python build.py; fi
+          if [ "$(date +%u)" = "1" ] || [ ! -f docs/data/backtest_uefa.json ]; then python build.py --backtest; else python build.py; fi
       - name: Commit
         run: |
           git config user.name "github-actions"

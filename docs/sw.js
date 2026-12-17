@@ -1,5 +1,5 @@
 // Offline λειτουργία: το κέλυφος από cache, τα δεδομένα πρώτα από το δίκτυο.
-const C = "guide-v3";
+const C = "guide-v4";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.json", "icon.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));

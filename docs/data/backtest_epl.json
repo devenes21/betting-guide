@@ -1,6 +1,7 @@
 {
  "matches": 470,
  "logloss_model": 1.0288,
+ "logloss_model_vs": 1.0288,
  "logloss_bookmaker": 1.0234,
  "logloss_uniform": 1.0986,
  "brier_over25": 0.2497,
