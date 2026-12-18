@@ -3,28 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1419">
+<meta name="theme-color" content="#fff2f7">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Στοιχηματικός Οδηγός</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&family=Manrope:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <button id="back" class="icon-btn" hidden aria-label="Πίσω">‹</button>
+  <img class="logo" src="icon.svg" alt="">
   <h1 id="title">Στοιχηματικός Οδηγός</h1>
   <span id="updated" class="muted small"></span>
 </header>
 <main id="view"><p class="muted center pad">Φόρτωση…</p></main>
 <nav class="tabs">
-  <button data-nav="matches" class="on"><span>⚽</span>Αγώνες</button>
-  <button data-nav="value"><span>💎</span>Ευκαιρίες</button>
-  <button data-nav="bets"><span>📒</span>Στοιχήματα</button>
-  <button data-nav="table"><span>📊</span>Βαθμολογία</button>
-  <button data-nav="info"><span>ℹ️</span>Μοντέλο</button>
+  <button data-nav="matches" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/></svg>Αγώνες</button>
+  <button data-nav="value"><svg viewBox="0 0 24 24"><path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18"/></svg>Ευκαιρίες</button>
+  <button data-nav="bets"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Στοιχήματα</button>
+  <button data-nav="table"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>Βαθμολογία</button>
+  <button data-nav="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Μοντέλο</button>
 </nav>
 <div id="sheet" class="sheet" hidden></div>
 <script src="app.js"></script>

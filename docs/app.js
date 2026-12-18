@@ -81,7 +81,7 @@ const sportOk = m => sport === "all" || (isB(m) ? "basket" : "football") === spo
 function setTop(title, back) {
   $("#title").textContent = title;
   $("#back").hidden = !back;
-  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", location.hash.slice(1).split("/")[0] === b.dataset.nav || (b.dataset.nav === "matches" && location.hash.startsWith("#m/"))));
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", location.hash.slice(1).split("/")[0] === b.dataset.nav || (b.dataset.nav === "matches" && (location.hash.startsWith("#m/") || !location.hash.slice(1)))));
 }
 
 // ------------------------------------------------------------------ τοπ της ημέρας
@@ -115,7 +115,7 @@ function topPicks(win) {
 function topBoard() {
   const { list, label } = topPicks(topWin);
   const wins = [["auto", "Επόμενη μέρα"], ["today", "Σήμερα"], ["tomorrow", "Αύριο"], ["d3", "3 μέρες"], ["week", "Εβδομάδα"]];
-  return `<div class="top-board"><div class="tb-h">🏆 ΤΟΠ ΕΠΙΛΟΓΕΣ ΤΗΣ ΜΕΡΑΣ</div>
+  return `<div class="top-board"><div class="tb-h">Τοπ επιλογές της μέρας 🍭</div>
     <div class="tb-w">${wins.map(([k, l]) => `<button data-tw="${k}" class="${topWin === k ? "on" : ""}">${l}</button>`).join("")}</div>
     ${label ? `<div class="small muted" style="margin:2px 0 6px">${label}</div>` : ""}
     ${list.length ? list.map(({ m, p }, i) => `<div class="tb-row" data-id="${m.id}">
@@ -307,7 +307,7 @@ function renderSquad(m, c) {
 }
 
 // ------------------------------------------------------------------ τι να παίξω
-const TIER = { safe: ["🟢", "#2d8a69"], main: ["🟡", "#b8902a"], risk: ["🔴", "#a8453d"], stat: ["📐", "#3b6ea8"] };
+const TIER = { safe: ["🍬", "#2bc59a"], main: ["🍭", "#ffc93c"], risk: ["🔥", "#ff2e88"], stat: ["📐", "#9a7bff"] };
 const minOdds = fair => (fair * (1 + settings.minEv / 100)).toFixed(2);
 function mainPick(m) {
   const arr = Array.isArray(m.picks) ? m.picks : m.picks?.picks || [];
@@ -343,7 +343,7 @@ function renderPicks(m, c) {
       <div class="pv" data-pv="${esc(k)}">${verdict(p, o)}</div>
       ${o && evOf(1 / p.fair, o) > 0 ? `<button class="btn" style="margin-top:8px" data-bet="${esc(k)}">+ Στοίχημα</button>` : ""}</div>`;
   }
-  h += `<p class="note small">🟢 Ασφαλής: μεγάλη πιθανότητα, μικρή απόδοση · 🟡 Βασική: η πιο ισορροπημένη · 🔴 Μεγαλύτερη απόδοση: πιο ρισκαδόρικη · 📐 Στατιστικά.<br>
+  h += `<p class="note small">🍬 Ασφαλής: μεγάλη πιθανότητα, μικρή απόδοση · 🍭 Βασική: η πιο ισορροπημένη · 🔥 Μεγαλύτερη απόδοση: πιο ρισκαδόρικη · 📐 Στατιστικά.<br>
     Η εφαρμογή διαλέγει όπου <b>αυτός ο αγώνας ξεχωρίζει από έναν μέσο αγώνα</b>. Η «δίκαιη» απόδοση είναι η τιμή όπου δεν κερδίζεις ούτε χάνεις μακροπρόθεσμα· παίζεις μόνο αν ο bookmaker δίνει περισσότερα.</p>`;
   c.innerHTML = h;
   c.querySelectorAll("input[data-pk]").forEach(i => i.onchange = () => {
