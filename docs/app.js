@@ -9,6 +9,9 @@ const store = {
 let D = null;            // index.json: όλες οι διοργανώσεις (ελαφριά μορφή)
 const LG = {};            // πλήρη αρχεία ανά διοργάνωση, φορτώνονται όταν χρειαστούν
 let lgFilter = store.get("lgFilter", "all");
+let sport = store.get("sport", "all");       // all | football | basket
+const isB = m => m.sport === "basket";
+const sportOf = k => (D.leagues.find(l => l.key === k) || {}).sport === "basket" ? "basket" : "football";
 let topWin = "auto";
 let odds = store.get("odds", {});
 let bets = store.get("bets", []);
@@ -25,11 +28,22 @@ const CATS = {
   "Σουτ": g => g.startsWith("Σουτ"),
   "Λοιπά": g => /^(Φάουλ|Οφσάιντ|Πάσες|Τάκλιν|Αποκρούσεις|Σέντρες)/.test(g),
 };
+const BCATS = {
+  "Όλα": () => true,
+  "Κύριες": g => /^(Νικητής|Τελικό|Χάντικαπ πόντων|Over\/Under πόντων|Πόντοι ομάδας|Περιθώριο)/.test(g),
+  "Ημίχρονα": g => /ημίχρον|Ημίχρον/.test(g),
+  "Δεκάλεπτα": g => /δεκάλεπτο/i.test(g),
+  "Στατιστικά": g => /^(Ριμπάουντ|Ασίστ|Τρίποντα|Κλεψίματα|Κοψίματα|Λάθη|Φάουλ|Βολές|Επιθ)/.test(g),
+  "Παίκτες": g => g.startsWith("Παίκτες"),
+};
+const catsOf = m => isB(m) ? BCATS : CATS;
+const inCat = (m, c, g) => (catsOf(m)[c] || (() => false))(g);
 const key = (m, s) => `${m.id}|${s.group}|${s.sel}`;
 const evOf = (p, o) => p * o - 1;
 const kellyOf = (p, o) => Math.max(0, (p * o - 1) / (o - 1));
 
 function fmtDay(d) { return new Date(d).toLocaleDateString("el-GR", { weekday: "long", day: "numeric", month: "long" }); }
+function fmtDayShort(d) { return new Date(d).toLocaleDateString("el-GR", { weekday: "short" }); }
 function fmtTime(d) { return new Date(d).toLocaleTimeString("el-GR", { hour: "2-digit", minute: "2-digit", hour12: false }); }
 function short(n) {
   return n.replace("Manchester ", "Man ").replace("Nottingham Forest", "Nott'm Forest").replace("Brighton & Hove Albion", "Brighton")
@@ -48,10 +62,22 @@ async function allFull() {
 function loading() { view.innerHTML = `<p class="muted center pad">Φόρτωση…</p>`; }
 const dayKey = d => new Date(d).toLocaleDateString("sv-SE");   // YYYY-MM-DD τοπικά
 function leagueChips(cur, attr, withAll = true) {
-  const items = (withAll ? [{ key: "all", name: "Όλες", flag: "" }] : []).concat(D.leagues);
+  const ls = D.leagues.filter(l => sport === "all" || sportOf(l.key) === sport);
+  const items = (withAll ? [{ key: "all", name: "Όλες", flag: "" }] : []).concat(ls);
   return `<div class="lchips">${items.map(l => `<button class="lchip ${cur === l.key ? "on" : ""}" ${attr}="${l.key}">${l.flag} ${esc(l.name)}${l.n != null ? ` <span>${l.n}</span>` : ""}</button>`).join("")}</div>`;
 }
 
+function sportChips() {
+  return `<div class="seg sp">${[["all", "Όλα"], ["football", "⚽ Ποδόσφαιρο"], ["basket", "🏀 Μπάσκετ"]].map(([k, l]) => `<button data-sp="${k}" class="${sport === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+}
+function bindSport(rerender) {
+  view.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => {
+    sport = b.dataset.sp; store.set("sport", sport);
+    if (lgFilter !== "all" && sport !== "all" && sportOf(lgFilter) !== sport) { lgFilter = "all"; store.set("lgFilter", lgFilter); }
+    rerender();
+  });
+}
+const sportOk = m => sport === "all" || (isB(m) ? "basket" : "football") === sport;
 function setTop(title, back) {
   $("#title").textContent = title;
   $("#back").hidden = !back;
@@ -61,7 +87,7 @@ function setTop(title, back) {
 // ------------------------------------------------------------------ τοπ της ημέρας
 function rankPicks(sel) {
   const out = [];
-  for (const m of D.matches.filter(sel)) {
+  for (const m of D.matches.filter(m => sportOk(m) && sel(m))) {
     if ((m.data_n || 0) < 10) continue;   // όχι αγώνες με λίγα δεδομένα στο ταμπλό
     const rel = Math.min(1, m.data_n / 15);
     const best = (m.picks || []).filter(p => p.tier !== "risk" && p.p_eff >= 0.55)
@@ -94,7 +120,7 @@ function topBoard() {
     ${label ? `<div class="small muted" style="margin:2px 0 6px">${label}</div>` : ""}
     ${list.length ? list.map(({ m, p }, i) => `<div class="tb-row" data-id="${m.id}">
       <div class="tb-n">${i + 1}</div>
-      <div class="tb-b"><div class="small muted">${LNAME(m.league).flag} ${fmtTime(m.date)} · ${esc(short(m.home))} – ${esc(short(m.away))}</div>
+      <div class="tb-b"><div class="small muted">${LNAME(m.league).flag} ${fmtDayShort(m.date)} ${fmtTime(m.date)} · ${esc(short(m.home))} – ${esc(short(m.away))}</div>
         <div class="tb-sel">${esc(p.sel)} <span class="small muted">· ${esc(p.tier === "stat" ? p.title : p.group)}</span></div>
         <div class="small muted">${esc(p.why)}</div></div>
       <div class="tb-r"><b>${pct(p.p_eff)}</b><div class="small muted">από</div><b class="acc">${minOdds(p.fair)}</b></div></div>`).join("")
@@ -105,13 +131,14 @@ function topBoard() {
 // ------------------------------------------------------------------ λίστα αγώνων
 function renderMatches() {
   setTop("Στοιχηματικός Οδηγός");
-  let html = topBoard() + leagueChips(lgFilter, "data-lg"), day = "";
-  const list = D.matches.filter(m => lgFilter === "all" || m.league === lgFilter);
+  let html = sportChips() + topBoard() + leagueChips(lgFilter, "data-lg"), day = "";
+  const list = D.matches.filter(m => sportOk(m) && (lgFilter === "all" || m.league === lgFilter));
   for (const m of list) {
     const d = fmtDay(m.date);
     if (d !== day) { html += `<div class="day">${d}</div>`; day = d; }
-    const [p1, px, p2] = m.p;
     const nOdds = Object.keys(odds).filter(k => k.startsWith(m.id + "|")).length;
+    if (isB(m)) { html += basketCard(m, nOdds); continue; }
+    const [p1, px, p2] = m.p;
     html += `<div class="card match" data-id="${m.id}">
       <div class="mrow"><div class="time">${fmtTime(m.date)}<br><span class="small">${LNAME(m.league).flag}</span></div>
         <div class="teams"><div>${esc(m.home)}</div><div>${esc(m.away)}</div></div>
@@ -129,6 +156,21 @@ function renderMatches() {
   view.querySelectorAll(".match, .tb-row").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/picks`);
   view.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => { lgFilter = b.dataset.lg; store.set("lgFilter", lgFilter); renderMatches(); });
   view.querySelectorAll("[data-tw]").forEach(b => b.onclick = () => { topWin = b.dataset.tw; renderMatches(); });
+  bindSport(renderMatches);
+}
+function basketCard(m, nOdds) {
+  const [p1, p2] = m.p;
+  const fav = m.spread >= 0 ? m.home : m.away;
+  return `<div class="card match" data-id="${m.id}">
+    <div class="mrow"><div class="time">${fmtTime(m.date)}<br><span class="small">${LNAME(m.league).flag}</span></div>
+      <div class="teams"><div>${esc(m.home)}</div><div>${esc(m.away)}</div></div>
+      <div class="xg">Πόντοι<br><b>${m.pts[0].toFixed(0)}</b><br><b>${m.pts[1].toFixed(0)}</b></div></div>
+    <div class="bar"><div class="b1" style="flex:${p1}">${pct(p1)}</div><div class="b2" style="flex:${p2}">${pct(p2)}</div></div>
+    ${mainPick(m)}
+    <div class="chips"><span class="chip">Πιθ. σκορ <b>${m.likely_score}</b></span>
+      <span class="chip">Σύνολο <b>${m.total.toFixed(1)}</b></span><span class="chip">${esc(short(fav))} <b>−${Math.abs(m.spread).toFixed(1)}</b></span>
+      ${nOdds ? `<span class="chip">✏️ <b>${nOdds}</b></span>` : ""}
+      ${m.data_n < 10 ? `<span class="chip">⚠️ λίγα δεδομένα</span>` : ""}</div></div>`;
 }
 
 // ------------------------------------------------------------------ αγώνας
@@ -138,27 +180,30 @@ async function renderMatch(id, tab) {
   if (!LG[lite.league]) { loading(); await loadLeague(lite.league); }
   const m = LG[lite.league].matches.find(x => x.id === id);
   setTop(`${short(m.home)} – ${short(m.away)}`, true);
-  const [p1, px, p2] = m1x2(m);
+  const B = isB(m);
+  const [p1, px, p2] = B ? [lite.p[0], 0, lite.p[1]] : m1x2(m);
   let html = `<div class="card hero"><div class="small muted">${LNAME(m.league).flag} ${esc(LNAME(m.league).name)} · ${fmtDay(m.date)} · ${fmtTime(m.date)}${m.venue ? " · " + esc(m.venue) : ""}</div>
     <div class="vs" style="margin-top:8px"><div class="tn">${esc(m.home)}</div><div class="sc">${m.likely_score}</div><div class="tn">${esc(m.away)}</div></div>
-    <div class="bar"><div class="b1" style="flex:${p1}">1 ${pct(p1)}</div><div class="bx" style="flex:${px}">X ${pct(px)}</div><div class="b2" style="flex:${p2}">2 ${pct(p2)}</div></div>
+    <div class="bar"><div class="b1" style="flex:${p1}">1 ${pct(p1)}</div>${B ? "" : `<div class="bx" style="flex:${px}">X ${pct(px)}</div>`}<div class="b2" style="flex:${p2}">2 ${pct(p2)}</div></div>
+    ${B ? `<div class="small muted center" style="margin-top:6px">Νίκη με την παράταση · σύνολο ${lite.total.toFixed(1)} · χάντικαπ ${esc(short(lite.spread >= 0 ? m.home : m.away))} −${Math.abs(lite.spread).toFixed(1)}</div>` : ""}
     ${m.data_n < 10 ? `<div class="small" style="margin-top:8px;color:var(--warn)">⚠️ Λίγα δεδομένα για μία από τις ομάδες (${m.data_n} αγώνες) – οι προβλέψεις είναι λιγότερο αξιόπιστες.</div>` : ""}
     ${m.referee ? `<div class="small muted" style="margin-top:8px">Διαιτητής: ${esc(m.referee)}${m.referee_info ? ` (${m.referee_info.yellow_avg.toFixed(1)} κίτρινες/αγώνα σε ${m.referee_info.n})` : ""}</div>` : ""}</div>
-    <div class="seg">${[["picks", "Τι να παίξω"], ["markets", "Αγορές"], ["analysis", "Ανάλυση"], ["squad", "Απουσίες"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="seg">${[["picks", "Τι να παίξω"], ["markets", "Αγορές"], ["analysis", "Ανάλυση"], ["squad", B ? "Παίκτες" : "Απουσίες"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="tabc"></div>`;
   view.innerHTML = html;
   view.querySelectorAll(".seg button").forEach(b => b.onclick = () => history.replaceState(null, "", `#m/${id}/${b.dataset.t}`) || renderMatch(id, b.dataset.t));
   const c = $("#tabc");
   if (tab === "picks") renderPicks(m, c);
   else if (tab === "markets") renderMarkets(m, c);
-  else if (tab === "analysis") renderAnalysis(m, c);
-  else renderSquad(m, c);
+  else if (tab === "analysis") (B ? renderBAnalysis : renderAnalysis)(m, c);
+  else (B ? renderPlayers : renderSquad)(m, c);
 }
 
 let cat = "Όλα", q = "";
 function renderMarkets(m, c) {
-  c.innerHTML = `<input class="search" placeholder="Αναζήτηση αγοράς (π.χ. κόρνερ, over, 30')" value="${esc(q)}">
-    <div class="chips" style="margin:0 0 10px">${Object.keys(CATS).map(k => `<button class="chip" data-c="${k}" style="${k === cat ? "border-color:var(--acc);color:var(--txt)" : ""}">${k}</button>`).join("")}</div>
+  if (!catsOf(m)[cat]) cat = "Όλα";
+  c.innerHTML = `<input class="search" placeholder="${isB(m) ? "Αναζήτηση (π.χ. over, ριμπάουντ, όνομα παίκτη)" : "Αναζήτηση αγοράς (π.χ. κόρνερ, over, 30')"}" value="${esc(q)}">
+    <div class="chips" style="margin:0 0 10px">${Object.keys(catsOf(m)).map(k => `<button class="chip" data-c="${k}" style="${k === cat ? "border-color:var(--acc);color:var(--txt)" : ""}">${k}</button>`).join("")}</div>
     <p class="note small">Γράψε την απόδοση του bookmaker δίπλα σε όποια επιλογή θες. Το πράσινο σημαίνει ότι η απόδοση είναι μεγαλύτερη από τη «δίκαιη» του μοντέλου κατά ≥${settings.minEv}% (θετική αναμενόμενη αξία).</p>
     <div id="groups"></div>`;
   const inp = $(".search", c);
@@ -172,7 +217,7 @@ function drawGroups(m) {
   const groups = {};
   const ql = q.trim().toLowerCase();
   for (const s of m.markets) {
-    if (!CATS[cat](s.group)) continue;
+    if (!inCat(m, cat, s.group)) continue;
     if (ql && !(s.group + " " + s.sel).toLowerCase().includes(ql)) continue;
     (groups[s.group] = groups[s.group] || []).push(s);
   }
@@ -280,8 +325,9 @@ function renderPicks(m, c) {
   const P = m.picks;
   if (!P) { c.innerHTML = `<p class="muted center pad">Δεν υπάρχουν προτάσεις.</p>`; return; }
   const g = m.expected["Γκολ"];
-  let h = `<div class="card note">Αναμενόμενα γκολ: <b style="color:var(--txt)">${esc(short(m.home))} ${g[0].toFixed(2)} – ${g[1].toFixed(2)} ${esc(short(m.away))}</b><br>
-    Πιθανότερα σκορ: ${P.top_scores.map(t => `<span class="chip"><b>${t.score}</b> ${pct(t.p)}</span>`).join(" ")}
+  let h = isB(m) ? `<div class="card note">Αναμενόμενοι πόντοι: <b style="color:var(--txt)">${esc(short(m.home))} ${m.expected["Πόντοι"][0].toFixed(1)} – ${m.expected["Πόντοι"][1].toFixed(1)} ${esc(short(m.away))}</b>
+    <div class="small" style="margin-top:8px">Στο μπάσκετ η διαφορά κυμαίνεται πολύ (±12 πόντοι συνήθως). Οι προτάσεις παίζουν με χάντικαπ και σύνολα, όχι με το ακριβές σκορ.</div></div>` : `<div class="card note">Αναμενόμενα γκολ: <b style="color:var(--txt)">${esc(short(m.home))} ${g[0].toFixed(2)} – ${g[1].toFixed(2)} ${esc(short(m.away))}</b><br>
+    Πιθανότερα σκορ: ${(P.top_scores || []).map(t => `<span class="chip"><b>${t.score}</b> ${pct(t.p)}</span>`).join(" ")}
     <div class="small" style="margin-top:8px">Ακόμα και το πιθανότερο σκορ βγαίνει σπάνια (~10%). Γι' αυτό οι προτάσεις καλύπτουν <b>ομάδες σκορ</b>, όχι ένα σκορ.</div></div>`;
   for (const p of P.picks) {
     const k = key(m, p), o = odds[k];
@@ -306,7 +352,43 @@ function renderPicks(m, c) {
     store.set("odds", odds);
     renderPicks(m, c);
   });
-  c.querySelectorAll("[data-bet]").forEach(b => b.onclick = () => addBet(m, m.markets.find(x => key(m, x) === b.dataset.bet)));
+  c.querySelectorAll("[data-bet]").forEach(b => b.onclick = () => addBet(m, m.markets.find(x => key(m, x) === b.dataset.bet) || P.picks.find(x => key(m, x) === b.dataset.bet)));
+}
+
+// ------------------------------------------------------------------ μπάσκετ: ανάλυση / παίκτες
+function renderBAnalysis(m, c) {
+  const H = m.home, A = m.away;
+  let h = `<h3>Αναμενόμενα (μοντέλο)</h3><div class="card"><div class="cmp small muted"><div class="l">${esc(short(H))}</div><div></div><div class="r">${esc(short(A))}</div></div>`;
+  for (const [k, [a, b]] of Object.entries(m.expected)) h += cmpRow(k, a, b, 1);
+  const r = m.ratings;
+  h += `</div><h3>Δύναμη ομάδων</h3><div class="card note">Πόντοι ανά 100 κατοχές. Επίθεση: πόσους βάζει (μεγαλύτερο = καλύτερο). Άμυνα: πόσους δέχεται (μικρότερο = καλύτερο).<br><br>
+    <b>${esc(H)}</b>: επίθεση ${r[H].off ?? "–"} · άμυνα ${r[H].def ?? "–"}<br><b>${esc(A)}</b>: επίθεση ${r[A].off ?? "–"} · άμυνα ${r[A].def ?? "–"}</div>`;
+  const ah = m.averages[H], aa = m.averages[A];
+  const f = v => v == null ? "–" : v.toFixed(1);
+  const avgTable = (title, x, y) => `<h3>${title}</h3><div class="card"><table><tr><th>Ανά αγώνα</th><th></th><th>${esc(short(H))}<br><small>υπέρ / κατά</small></th><th>${esc(short(A))}<br><small>υπέρ / κατά</small></th></tr>
+    ${Object.keys(x.stats).map(k => `<tr><td>${k}</td><td></td><td>${f(x.stats[k][0])} / ${f(x.stats[k][1])}</td><td>${f(y.stats[k]?.[0])} / ${f(y.stats[k]?.[1])}</td></tr>`).join("")}
+    <tr><td colspan="4" class="small muted" style="text-align:left">Αγώνες: ${x.n} (${x.w} νίκες) · ${y.n} (${y.w} νίκες)</td></tr></table></div>`;
+  h += avgTable(`${esc(short(H))} εντός · ${esc(short(A))} εκτός`, ah.home, aa.away);
+  h += avgTable("Σύνολο σεζόν", ah.all, aa.all);
+  h += `<h3>Μεταξύ τους (τελευταίοι αγώνες)</h3><div class="card">${m.h2h.length ? `<table><tr><th>Ημ/νία</th><th>Αγώνας</th><th>Σκορ</th><th>Σύνολο</th></tr>
+    ${m.h2h.map(x => `<tr><td>${x.date.slice(2)}</td><td>${esc(short(x.home))} – ${esc(short(x.away))}</td><td><b>${x.score}</b></td><td>${x.total}</td></tr>`).join("")}</table>` : `<span class="muted">Δεν υπάρχουν πρόσφατοι αγώνες μεταξύ τους.</span>`}</div>`;
+  c.innerHTML = h;
+}
+function renderPlayers(m, c) {
+  let h = `<div class="card note small">Προβολή για αυτόν τον αγώνα: λεπτά × απόδοση ανά λεπτό στους τελευταίους 12 αγώνες (οι πιο πρόσφατοι μετράνε περισσότερο), προσαρμοσμένη στον αντίπαλο. Σε παρένθεση ο μέσος όρος του. ⛔ = δεν έπαιξε στους 2 τελευταίους (πιθανή απουσία). Δεν υπάρχουν δωρεάν επίσημα δεδομένα τραυματισμών για το μπάσκετ, γι' αυτό έλεγξε τις απουσίες πριν παίξεις.</div>`;
+  for (const t of [m.home, m.away]) {
+    const fm = m.form[t] || [];
+    h += `<h3>${esc(t)}</h3><div class="card"><div class="mrow" style="justify-content:space-between"><span class="small muted">Φόρμα (νεότερο αριστερά)</span>
+      <div class="form">${fm.map(x => `<div class="f f${x.res === "Ν" ? "W" : "L"}" title="${esc(x.opp)} ${x.score}">${x.res}</div>`).join("")}</div></div>
+      <table style="margin-top:8px"><tr><th>Ημ/νία</th><th>Αντίπαλος</th><th>Σκορ</th><th>Σύν.</th></tr>
+      ${fm.map(x => `<tr><td>${x.date.slice(5)}</td><td>${x.ha} ${esc(short(x.opp || ""))}</td><td><b>${x.score}</b></td><td>${x.total}</td></tr>`).join("")}</table></div>
+      <div class="card scroll"><table class="pl"><tr><th>Παίκτης</th><th>Λεπ.</th><th>Πόντ.</th><th>Ριμπ.</th><th>Ασίστ</th><th>3π</th><th>Π+Ρ+Α</th></tr>
+      ${(m.players[t] || []).map(p => { const v = k => `${p.props[k].mu.toFixed(1)}<br><small class="muted">(${p.props[k].avg})</small>`;
+        return `<tr${p.missing ? ' class="muted"' : ""}><td style="text-align:left">${p.missing ? "⛔ " : ""}${esc(p.name)}<br><small class="muted">${p.gp} αγ.</small></td><td>${p.min.toFixed(0)}</td><td>${v("pts")}</td><td>${v("reb")}</td><td>${v("ast")}</td><td>${v("fg3m")}</td><td>${v("pra")}</td></tr>`; }).join("")
+        || `<tr><td colspan="7" class="muted">Δεν υπάρχουν στατιστικά παικτών.</td></tr>`}</table></div>`;
+  }
+  h += `<p class="note small">Οι αγορές παικτών (Over/Under πόντων, ριμπάουντ, ασίστ, τριπόντων, Π+Ρ+Α) είναι στην καρτέλα «Αγορές» → «Παίκτες».</p>`;
+  c.innerHTML = h;
 }
 
 // ------------------------------------------------------------------ ευκαιρίες
@@ -317,24 +399,26 @@ async function renderValue() {
   loading();
   FULL = await allFull();
   const mine = [];
+  FULL = FULL.filter(sportOk);
   for (const m of FULL) for (const s of m.markets) {
     const o = odds[key(m, s)];
     if (o) mine.push({ m, s, o, ev: evOf(s.p, o) });
   }
   mine.sort((a, b) => b.ev - a.ev);
-  let h = `<h3>Με τις αποδόσεις που έβαλες</h3>`;
+  let h = sportChips() + `<h3>Με τις αποδόσεις που έβαλες</h3>`;
   h += mine.length ? mine.map(x => `<div class="card match" data-id="${x.m.id}"><div class="mrow"><div class="teams"><div>${esc(x.s.sel)}</div>
     <div class="small muted" style="font-weight:400">${esc(x.s.group)} · ${esc(short(x.m.home))} – ${esc(short(x.m.away))}</div></div>
     <div style="text-align:right"><b style="color:${x.ev >= 0 ? "var(--acc)" : "var(--bad)"}">EV ${(x.ev * 100).toFixed(1)}%</b><br><span class="small muted">${pct(x.s.p)} · δίκαιη ${x.s.fair} · @${x.o}</span></div></div></div>`).join("")
     : `<div class="card note">Δεν έχεις βάλει ακόμα αποδόσεις. Άνοιξε έναν αγώνα → «Αγορές» και γράψε την απόδοση του bookmaker δίπλα στις επιλογές που σε ενδιαφέρουν.</div>`;
   h += `<h3>Ισχυρές προβλέψεις του μοντέλου</h3>
     <div class="card note warn">Υψηλή πιθανότητα ≠ αξία. Ψάξε στον bookmaker απόδοση <b>μεγαλύτερη από τη «δίκαιη»</b> και γράψ' τη στην εφαρμογή για να δεις αν αξίζει.</div>
-    <div class="chips" style="margin-bottom:8px">${Object.keys(CATS).map(k => `<button class="chip" data-vc="${k}" style="${k === vCat ? "border-color:var(--acc);color:var(--txt)" : ""}">${k}</button>`).join("")}</div>
+    <div class="chips" style="margin-bottom:8px">${[...new Set([...(sport !== "basket" ? Object.keys(CATS) : []), ...(sport !== "football" ? Object.keys(BCATS) : [])])].map(k => `<button class="chip" data-vc="${k}" style="${k === vCat ? "border-color:var(--acc);color:var(--txt)" : ""}">${k}</button>`).join("")}</div>
     <div class="card"><label class="small muted">Ελάχιστη πιθανότητα: <b id="vminl">${pct(vMin)}</b></label>
     <input type="range" min="0.5" max="0.82" step="0.01" value="${vMin}" id="vmin" style="width:100%"></div><div id="strong"></div>`;
   view.innerHTML = h;
   view.querySelectorAll(".match").forEach(c => c.onclick = () => location.hash = `m/${c.dataset.id}/picks`);
   view.querySelectorAll("[data-vc]").forEach(b => b.onclick = () => { vCat = b.dataset.vc; renderValue(); });
+  bindSport(renderValue);
   const r = $("#vmin");
   r.oninput = () => { vMin = +r.value; $("#vminl").textContent = pct(vMin); drawStrong(); };
   drawStrong();
@@ -344,7 +428,7 @@ function drawStrong() {
   for (const m of FULL) {
     const best = {};
     for (const s of m.markets) {
-      if (s.p < vMin || s.p > 0.82 || !CATS[vCat](s.group) || /Διπλή|Ακριβώς|Ακριβές/.test(s.group + s.sel)) continue;
+      if (s.p < vMin || s.p > 0.82 || !inCat(m, vCat, s.group) || /Διπλή|Ακριβώς|Ακριβές/.test(s.group + s.sel)) continue;
       if (!best[s.group] || s.p > best[s.group].p) best[s.group] = s;
     }
     const picks = Object.values(best).sort((a, b) => b.p - a.p).slice(0, 6);
@@ -409,6 +493,13 @@ async function renderTable() {
   loading();
   const L = await loadLeague(tabLg);
   const hasXg = L.table.some(r => r.xgf > 0);
+  if (L.sport === "basket") {
+    view.innerHTML = leagueChips(tabLg, "data-tl", false) + (L.table.length ? `<div class="card scroll"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Η</th><th>Πόντοι</th><th>Διαφ.</th></tr>
+      ${L.table.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(short(r.team))}</td><td>${r.p}</td><td><b>${r.w}-${r.l}</b></td><td>${r.pf}:${r.pa}</td><td>${r.diff > 0 ? "+" : ""}${r.diff}</td></tr>`).join("")}</table></div>
+      <p class="note small">Κανονική περίοδος, σεζόν ${esc(L.season)}.</p>` : `<p class="muted center pad">Δεν υπάρχει βαθμολογία ακόμα.</p>`);
+    view.querySelectorAll("[data-tl]").forEach(b => b.onclick = () => { tabLg = b.dataset.tl; renderTable(); });
+    return;
+  }
   view.innerHTML = leagueChips(tabLg, "data-tl", false) + (L.table.length ? `<div class="card scroll"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Ι-Η</th><th>Γκολ</th>${hasXg ? "<th>xG</th>" : ""}<th>Βαθ</th></tr>
     ${L.table.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(short(r.team))}</td><td>${r.p}</td><td>${r.w}-${r.d}-${r.l}</td><td>${r.gf}:${r.ga}</td>${hasXg ? `<td>${r.xgf}:${r.xga}</td>` : ""}<td><b>${r.pts}</b></td></tr>`).join("")}</table></div>
     ${L.league.startsWith("ue") || L.league === "ucl" ? `<p class="note small">Βαθμολογία φάσης πρωταθλήματος (league phase).</p>` : ""}` : `<p class="muted center pad">Δεν υπάρχει βαθμολογία ακόμα.</p>`);
@@ -420,6 +511,7 @@ async function renderInfo() {
   loading();
   const L = await loadLeague(infoLg);
   const b = L.backtest, mo = L.model;
+  if (L.sport === "basket") return renderBInfo(L);
   let h = leagueChips(infoLg, "data-il", false) + `<div class="card note">Τελευταία ενημέρωση: <b>${new Date(D.updated).toLocaleString("el-GR")}</b><br>
     Αγώνες στη βάση: ${mo.n_matches} (με επίσημο xG: ${mo.xg_real}) · Πλεονέκτημα έδρας: ×${mo.home_adv} · Γκολ στο 1ο ημίχρονο: ${pct(mo.goal_first_half_share)}<br>
     Τραυματισμοί: ${mo.injuries ? "ναι (Fantasy Premier League)" : "δεν υπάρχουν δωρεάν δεδομένα – μόνο για αγγλικές ομάδες"}
@@ -436,6 +528,33 @@ async function renderInfo() {
     • <b>Κόρνερ, κάρτες, σουτ, φάουλ, οφσάιντ, πάσες, τάκλιν</b>: ίδιο μοντέλο ανά μέγεθος με αρνητική διωνυμική κατανομή. Κάρτες προσαρμόζονται στον διαιτητή όταν είναι γνωστός.<br>
     • <b>Δίκαιη απόδοση</b> = 1 / πιθανότητα. <b>EV</b> = πιθανότητα × απόδοση − 1.<br><br>
     Πηγές: football-data.co.uk, ESPN, Fantasy Premier League. Δεν υπάρχουν δωρεάν δεδομένα για αουτ (πλάγια).<br><br>
+    ⚠️ Τα μοντέλα κάνουν λάθη. Στοιχημάτισε υπεύθυνα και μόνο ποσά που αντέχεις να χάσεις.</div>`;
+  view.innerHTML = h;
+  view.querySelectorAll("[data-il]").forEach(b => b.onclick = () => { infoLg = b.dataset.il; renderInfo(); });
+}
+
+function renderBInfo(L) {
+  const b = L.backtest, mo = L.model;
+  let h = leagueChips(infoLg, "data-il", false) + `<div class="card note">Τελευταία ενημέρωση: <b>${new Date(D.updated).toLocaleString("el-GR")}</b><br>
+    Αγώνες στη βάση: ${mo.n_matches} (με πλήρες box score: ${mo.with_box}) · Ρυθμός: ${mo.pace ?? "–"} κατοχές/αγώνα · Πλεονέκτημα έδρας: +${mo.home_adv ?? "–"} πόντοι<br>
+    Τυπική απόκλιση διαφοράς: ±${mo.sd_margin} · συνόλου: ±${mo.sd_total} πόντοι<br>
+    Μερίδιο πόντων ανά δεκάλεπτο: ${mo.qshare.map((x, i) => `${i + 1}ο ${pct(x)}`).join(" · ")}</div>`;
+  if (b) {
+    h += `<h3>Έλεγχος ακρίβειας (${b.matches} παλιοί αγώνες)</h3><div class="card note">Το μοντέλο εκπαιδεύτηκε κάθε φορά μόνο με δεδομένα πριν από κάθε αγώνα.<br><br>
+      • Σωστός νικητής: <b>${b.winner_hit}%</b><br>
+      • Log-loss νικητή: <b>${b.logloss_model}</b> (μόνο με το ποσοστό νικών γηπεδούχων: ${b.logloss_home_rate} · μικρότερο = καλύτερο)<br>
+      • Μέσο λάθος στη διαφορά: <b>${b.mae_margin}</b> πόντοι<br>
+      • Μέσο λάθος στο σύνολο: <b>${b.mae_total}</b> πόντοι (με τον μέσο όρο: ${b.mae_total_naive})<br>
+      • Πραγματικό σύνολο πάνω από την πρόβλεψη: ${b.over_hit}% (ιδανικά ~50%)<br><br>
+      Δεν υπάρχουν δωρεάν ιστορικές αποδόσεις μπάσκετ για σύγκριση με bookmaker.</div>
+      <h3>Βαθμονόμηση (νικητής)</h3><div class="card"><table><tr><th>Πρόβλεψη</th><th></th><th>Αγώνες</th><th>Πραγματικό</th></tr>${b.calibration.map(c => `<tr><td>${c.range}</td><td></td><td>${c.n}</td><td><b>${c.hit}%</b></td></tr>`).join("")}</table></div>`;
+  }
+  h += `<h3>Πώς δουλεύει</h3><div class="card note">• <b>Πόντοι</b> = ρυθμός (κατοχές) × αποδοτικότητα (πόντοι ανά 100 κατοχές). Κάθε ομάδα έχει δείκτη επίθεσης, άμυνας και ρυθμού, με μεγαλύτερο βάρος στους πρόσφατους αγώνες και πλεονέκτημα έδρας.<br>
+    • <b>Χάντικαπ / σύνολα / πόντοι ομάδας</b>: κανονική κατανομή με διασπορά που μετρήθηκε στα πραγματικά αποτελέσματα.<br>
+    • <b>Ημίχρονα και δεκάλεπτα</b>: από το πραγματικό μερίδιο πόντων κάθε δεκαλέπτου και τη διασπορά του.<br>
+    • <b>Ριμπάουντ, ασίστ, τρίποντα, κλεψίματα, κοψίματα, λάθη, φάουλ, βολές</b>: ίδιο μοντέλο επίθεσης/άμυνας ανά στατιστικό.<br>
+    • <b>Παίκτες</b>: λεπτά × απόδοση ανά λεπτό (τελευταίοι 12 αγώνες), προσαρμοσμένα στο τι επιτρέπει ο αντίπαλος.<br><br>
+    Πηγές: επίσημο API της EuroLeague, esake.gr. Δεν υπάρχουν δωρεάν δεδομένα τραυματισμών για το μπάσκετ.<br><br>
     ⚠️ Τα μοντέλα κάνουν λάθη. Στοιχημάτισε υπεύθυνα και μόνο ποσά που αντέχεις να χάσεις.</div>`;
   view.innerHTML = h;
   view.querySelectorAll("[data-il]").forEach(b => b.onclick = () => { infoLg = b.dataset.il; renderInfo(); });

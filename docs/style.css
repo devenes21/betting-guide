@@ -33,7 +33,7 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .seg button.on{background:var(--card2);color:var(--txt);font-weight:600}
 .hero{text-align:center;padding:14px 10px}
 .hero .vs{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.hero .tn{flex:1;font-weight:700;font-size:16px}
+.hero .tn{flex:1;min-width:0;font-weight:700;font-size:16px;overflow-wrap:anywhere}
 .hero .sc{font-size:24px;font-weight:800;color:var(--acc);min-width:70px}
 input.search{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:15px;margin-bottom:10px}
 details.grp{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:8px;overflow:hidden}
@@ -105,3 +105,8 @@ th small{font-weight:400;font-size:10px}
 .tb-n{width:24px;height:24px;border-radius:50%;background:var(--acc2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
 .tb-b{flex:1;min-width:0}.tb-sel{font-weight:700;font-size:15px;margin:1px 0}
 .tb-r{text-align:right;white-space:nowrap}.tb-r b{font-size:15px}.acc{color:var(--acc)}
+.seg.sp{margin:0 0 10px}
+table.pl td,table.pl th{text-align:center;padding:4px 3px}
+table.pl td:first-child{min-width:110px}
+.teams>div,.tb-b,.psel{overflow-wrap:anywhere;min-width:0}
+#view{overflow-x:hidden}

@@ -1,4 +1,4 @@
-"""Κατεβάζει δεδομένα, εκπαιδεύει τα μοντέλα και γράφει docs/data/predictions.json.
+"""Κατεβάζει δεδομένα, εκπαιδεύει τα μοντέλα (ποδόσφαιρο και μπάσκετ) και γράφει docs/data/*.json.
 
 Χρήση:  python build.py            (κανονική ενημέρωση)
         python build.py --backtest (και έλεγχος ακρίβειας στο παρελθόν – πιο αργό)
@@ -317,6 +317,9 @@ def main():
                 "table": tab, "matches": out}, ensure_ascii=False, separators=(",", ":")), "utf-8")
             index["leagues"].append({"key": lkey, "name": lname, "flag": flag, "n": len(out)})
             print(f"  ✓ {lname}: {len(out)} αγώνες")
+    print("• Μπάσκετ…")
+    from bettor import basket_build
+    basket_build.build(index, do_bt)
     index["matches"].sort(key=lambda m: m["date"])
     (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), "utf-8")
     for old in ("predictions.json", "backtest.json"):
