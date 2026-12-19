@@ -124,7 +124,7 @@ def h2h(matches, a, b, n=6):
              "cards": None if m.get("hy") is None else int(m["hy"] + m["ay"])} for m in reversed(g)]
 
 
-COMP_SHORT = {"epl": "PL", "gre": "SL", "uefa.champions": "UCL", "uefa.europa": "UEL", "uefa.europa.conf": "UECL"}
+COMP_SHORT = {"epl": "PL", "gre": "SL", "ger": "BL", "fra": "L1", "ita": "SA", "uefa.champions": "UCL", "uefa.europa": "UEL", "uefa.europa.conf": "UECL"}
 
 
 def predict(fits, timing, H, A, inj_h, inj_a, ref_factor=1.0):
@@ -234,7 +234,7 @@ def main():
     do_bt = "--backtest" in sys.argv
     print("• Δεδομένα αγώνων…")
     data, coef = {}, None
-    for key in ("epl", "gre", "uefa"):
+    for key in MODELS:   # η «uefa» τελευταία: χρησιμοποιεί τους συντελεστές xG της Premier League
         rows, cur, prior, c = load_model_data(key, MODELS[key], coef if key == "uefa" else None)
         if key == "epl":
             coef = c
@@ -253,7 +253,7 @@ def main():
         refs, _ = model.referee_factors(rows)
         counts = team_counts(rows, ref)
         bt_path = OUT / f"backtest_{mkey}.json"
-        if do_bt:
+        if do_bt or not bt_path.exists():
             bt = backtest(rows, prior, ridge)
             bt_path.write_text(json.dumps(bt, ensure_ascii=False, indent=1), "utf-8")
             print("   backtest:", {k: v for k, v in bt.items() if k != "calibration"})
@@ -282,6 +282,7 @@ def main():
                         referee = s["referee"]
                         rf = refs.get(referee, {}).get("factor", 1.0)
                 mk, expected, top, picks = predict(fits, timing, H, A, inj_cache[H], inj_cache[A], rf)
+                legs = picks.pop("legs", [])
                 g = fits["goals"]
                 rel = min(counts.get(H, 0), counts.get(A, 0))
                 full = {
@@ -304,11 +305,11 @@ def main():
                     "cards": round(sum(expected.get("Κίτρινες κάρτες", [0, 0])), 1),
                     "o25": next(s["p"] for s in mk if s["sel"] == "Over 2.5" and s["group"] == "Over/Under γκολ"),
                     "btts": next(s["p"] for s in mk if s["sel"] == "G/G Ναι"),
-                    "inj": len(inj_cache[H]["list"]) + len(inj_cache[A]["list"]),
+                    "inj": len(inj_cache[H]["list"]) + len(inj_cache[A]["list"]), "_legs": legs,
                     "picks": [{k: v for k, v in pk.items() if k in ("tier", "title", "group", "sel", "p_eff", "fair", "base", "why", "score")}
                               for pk in picks["picks"]],
                 })
-            if lkey in ("epl", "gre"):
+            if mkey != "uefa":
                 tab = table(rows, cur)
             else:
                 tab = table([r for r in rows if r.get("comp") == espn_code and r.get("stage") == "league-phase"], cur)
@@ -321,6 +322,10 @@ def main():
     from bettor import basket_build
     basket_build.build(index, do_bt)
     index["matches"].sort(key=lambda m: m["date"])
+    from bettor import coupons
+    index["coupons"] = coupons.build(index)
+    for m in index["matches"]:
+        m.pop("_legs", None)
     (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), "utf-8")
     for old in ("predictions.json", "backtest.json"):
         (OUT / old).unlink(missing_ok=True)

@@ -358,4 +358,8 @@ def recommend(M, M_base, mk, H, A, expected, expected_base, phis=None):
     for pk in picks:
         # βαθμός για το «Top της ημέρας»: πόσο ξεχωρίζει ο αγώνας + πόσο σίγουρο είναι
         pk["score"] = round(float((pk["p_eff"] - pk["base"]) + 0.5 * (pk["p_eff"] - 0.6)), 4)
-    return {"top_scores": [{"score": f"{a}-{b}", "p": round(float(p), 4)} for p, a, b in top[:6]], "picks": picks}
+    # όλες οι επιλογές χωρίς «επιστροφή» (για κουπόνια): πιθανότητα αγώνα και μέσου αγώνα
+    legs = [{"group": c["group"], "sel": c["sel"], "p": c["p_eff"], "fair": c["fair"], "base": c["base"], "why": c["why"]}
+            for c in cands if abs(c["p"] - c["p_eff"]) < 1e-3 and 0.3 <= c["p_eff"] <= 0.9]
+    legs += [{k: pk[k] for k in ("group", "sel", "p", "fair", "base", "why")} for pk in picks if pk["tier"] == "stat"]
+    return {"top_scores": [{"score": f"{a}-{b}", "p": round(float(p), 4)} for p, a, b in top[:6]], "picks": picks, "legs": legs}

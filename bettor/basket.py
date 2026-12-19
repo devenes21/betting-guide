@@ -426,4 +426,7 @@ def recommend(mh, ma, base_h, base_a, M, H, A, team_exp, team_base, players):
                           "why": f"προβολή {pr['mu']:.1f} (μ.ό. {pr['avg']:.1f}, {p['min']:.0f}′ ανά αγώνα) – ευνοϊκός αντίπαλος"})
     for pk in picks:
         pk["score"] = round(float((pk["p_eff"] - pk["base"]) * 0.6 + 0.5 * (pk["p_eff"] - 0.6)), 4)
-    return picks
+    legs = [{"group": g, "sel": sel, "p": round(float(p), 4), "fair": round(1 / p, 2), "base": round(float(b), 4), "why": why}
+            for g, sel, p, b, fam, why in c if 0.3 <= p <= 0.9]
+    legs += [{k: pk[k] for k in ("group", "sel", "p", "fair", "base", "why")} for pk in picks if pk["tier"] == "stat" and not pk["group"].startswith("Παίκτες")]
+    return picks, legs

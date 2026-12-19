@@ -15,6 +15,9 @@ const sportOf = k => (D.leagues.find(l => l.key === k) || {}).sport === "basket"
 let topWin = "auto";
 let odds = store.get("odds", {});
 let bets = store.get("bets", []);
+let slip = store.get("slip", []);          // κουπόνι υπό κατασκευή (παρολί)
+const MARGIN = 0.93;                        // εκτίμηση απόδοσης bookmaker = δίκαιη × 0.93
+const estOdds = fair => Math.max(1.01, Math.round(fair * MARGIN * 100) / 100);
 let settings = store.get("settings", { bankroll: 100, kelly: 0.25, minEv: 5 });
 const view = $("#view");
 
@@ -223,7 +226,7 @@ function drawGroups(m) {
   }
   const names = Object.keys(groups);
   box.innerHTML = names.map((g, gi) => `<details class="grp" ${gi < 4 || ql ? "open" : ""}><summary>${esc(g)}</summary>
-    <div class="hdr"><span></span><span>Πιθαν.</span><span>Δίκαιη</span><span>Απόδοση</span></div>
+    <div class="hdr"><span></span><span>Πιθαν.</span><span>Δίκαιη</span><span>Απόδοση</span><span></span></div>
     ${groups[g].map(s => selRow(m, s)).join("")}</details>`).join("") || `<p class="muted center pad">Καμία αγορά.</p>`;
   box.querySelectorAll("input[data-k]").forEach(i => {
     i.oninput = () => {
@@ -241,6 +244,7 @@ function drawGroups(m) {
     };
   });
   box.querySelectorAll("[data-bet]").forEach(b => b.onclick = () => addBet(m, m.markets.find(x => key(m, x) === b.dataset.bet)));
+  box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { toggleSlip(m, m.markets.find(x => key(m, x) === b.dataset.add)); b.classList.toggle("on", inSlip(b.dataset.add)); b.textContent = inSlip(b.dataset.add) ? "✓" : "+"; });
 }
 
 function evParts(m, s) {
@@ -259,7 +263,7 @@ function selRow(m, s) {
   const { cls, ev } = evParts(m, s);
   return `<div class="sel ${cls}"><div class="nm">${esc(s.sel)}${s.note ? `<small>${esc(s.note)}</small>` : ""}</div>
     <div class="pr">${pct(s.p)}</div><div class="fo">${s.fair.toFixed(2)}</div>
-    <input inputmode="decimal" placeholder="—" data-k="${esc(k)}" value="${o ?? ""}">${ev}</div>`;
+    <input inputmode="decimal" placeholder="—" data-k="${esc(k)}" value="${o ?? ""}"><button class="addc ${inSlip(k) ? "on" : ""}" data-add="${esc(k)}" aria-label="Στο κουπόνι">${inSlip(k) ? "✓" : "+"}</button>${ev}</div>`;
 }
 
 function cmpRow(label, a, b, digits = 2) {
@@ -341,7 +345,8 @@ function renderPicks(m, c) {
       <div class="pbox"><div>Παίξ' το από απόδοση <b>${minOdds(p.fair)}</b> και πάνω</div>
         <input inputmode="decimal" placeholder="απόδοση" data-pk="${esc(k)}" value="${o ?? ""}"></div>
       <div class="pv" data-pv="${esc(k)}">${verdict(p, o)}</div>
-      ${o && evOf(1 / p.fair, o) > 0 ? `<button class="btn" style="margin-top:8px" data-bet="${esc(k)}">+ Στοίχημα</button>` : ""}</div>`;
+      <div class="row" style="margin-top:10px"><button class="btn ghost" data-addp="${esc(k)}">${inSlip(k) ? "✓ Στο κουπόνι" : "+ Στο κουπόνι"}</button>
+      ${o && evOf(1 / p.fair, o) > 0 ? `<button class="btn" data-bet="${esc(k)}">+ Στοίχημα</button>` : ""}</div></div>`;
   }
   h += `<p class="note small">🍬 Ασφαλής: μεγάλη πιθανότητα, μικρή απόδοση · 🍭 Βασική: η πιο ισορροπημένη · 🔥 Μεγαλύτερη απόδοση: πιο ρισκαδόρικη · 📐 Στατιστικά.<br>
     Η εφαρμογή διαλέγει όπου <b>αυτός ο αγώνας ξεχωρίζει από έναν μέσο αγώνα</b>. Η «δίκαιη» απόδοση είναι η τιμή όπου δεν κερδίζεις ούτε χάνεις μακροπρόθεσμα· παίζεις μόνο αν ο bookmaker δίνει περισσότερα.</p>`;
@@ -353,6 +358,7 @@ function renderPicks(m, c) {
     renderPicks(m, c);
   });
   c.querySelectorAll("[data-bet]").forEach(b => b.onclick = () => addBet(m, m.markets.find(x => key(m, x) === b.dataset.bet) || P.picks.find(x => key(m, x) === b.dataset.bet)));
+  c.querySelectorAll("[data-addp]").forEach(b => b.onclick = () => { const pk = P.picks.find(x => key(m, x) === b.dataset.addp); toggleSlip(m, { ...pk, p: pk.p_eff ?? pk.p }); renderPicks(m, c); });
 }
 
 // ------------------------------------------------------------------ μπάσκετ: ανάλυση / παίκτες
@@ -475,6 +481,7 @@ function renderBets() {
     <label class="small muted">Κλάσμα Kelly (0.25 = συντηρητικό)</label><input id="kf" inputmode="decimal" class="search" value="${settings.kelly}">
     <label class="small muted">Ελάχιστο EV % για πράσινο</label><input id="me" inputmode="decimal" class="search" value="${settings.minEv}"></div>`;
   h += bets.map(b => `<div class="card"><div class="mrow" style="justify-content:space-between"><b>${esc(b.sel)}</b><span>@${b.odds} · ${b.stake}€</span></div>
+    ${b.legs ? `<div class="legs">${b.legs.map(l => `<div>• <b>${esc(l.sel)}</b> <span class="muted">@${l.odds} · ${esc(l.group)} · ${esc(l.match)}</span></div>`).join("")}</div>` : ""}
     <div class="small muted">${esc(b.group)} · ${esc(b.match)} · ${new Date(b.date).toLocaleDateString("el-GR")} · μοντέλο ${pct(b.p)} · EV ${((b.p * b.odds - 1) * 100).toFixed(1)}%</div>
     <div class="row" style="margin-top:8px">${b.status === "open" ? `<button class="btn" data-s="won" data-b="${b.id}">Κέρδισε</button><button class="btn red" data-s="lost" data-b="${b.id}">Έχασε</button><button class="btn ghost" data-s="void" data-b="${b.id}">Επιστροφή</button>`
       : `<span class="pill">${{ won: "✅ Κέρδισε", lost: "❌ Έχασε", void: "↩️ Επιστροφή" }[b.status]}</span><button class="btn ghost" data-s="open" data-b="${b.id}">Αναίρεση</button>`}
@@ -560,13 +567,112 @@ function renderBInfo(L) {
   view.querySelectorAll("[data-il]").forEach(b => b.onclick = () => { infoLg = b.dataset.il; renderInfo(); });
 }
 
+// ------------------------------------------------------------------ κουπόνι (παρολί)
+const inSlip = k => slip.some(x => x.key === k);
+function toggleSlip(m, s) {
+  if (!s) return;
+  const k = key(m, s);
+  if (inSlip(k)) slip = slip.filter(x => x.key !== k);
+  else slip.push({ key: k, mid: m.id, league: m.league, date: m.date, match: `${m.home} – ${m.away}`, group: s.group, sel: s.sel, p: s.p_eff ?? s.p, fair: s.fair });
+  store.set("slip", slip);
+  slipBar();
+}
+const legOdds = l => odds[l.key] || estOdds(l.fair);
+function slipTotals() {
+  const tot = slip.reduce((a, l) => a * legOdds(l), 1), p = slip.reduce((a, l) => a * l.p, 1);
+  return { tot, p, ev: p * tot - 1 };
+}
+function slipBar() {
+  let el = $("#slipbar");
+  if (!el) { el = document.createElement("button"); el.id = "slipbar"; document.body.appendChild(el); el.onclick = openSlip; }
+  el.hidden = !slip.length;
+  if (!slip.length) return;
+  const { tot } = slipTotals();
+  el.innerHTML = `🎟️ Κουπόνι <b>${slip.length}</b> · @${tot.toFixed(2)}`;
+}
+function openSlip() {
+  const sh = $("#sheet");
+  sh.hidden = false;
+  const draw = () => {
+    if (!slip.length) { sh.hidden = true; slipBar(); return; }
+    const { tot, p, ev } = slipTotals();
+    const allMine = slip.every(l => odds[l.key]);
+    const mids = slip.map(l => l.mid), dup = mids.length !== new Set(mids).size;
+    const stake = slip.every(l => odds[l.key]) ? settings.bankroll * Math.max(0, kellyOf(p, tot)) * settings.kelly : 0;
+    sh.innerHTML = `<div class="box slip"><div class="mrow" style="justify-content:space-between"><b class="ttl">🎟️ Το κουπόνι μου (${slip.length})</b><button class="btn ghost" id="sclr">Άδειασμα</button></div>
+      <div class="slist">${slip.map((l, i) => `<div class="sleg"><div style="min-width:0"><b>${esc(l.sel)}</b><div class="small muted">${esc(l.group)} · ${esc(l.match)} · ${fmtDayShort(l.date)} ${fmtTime(l.date)}</div>
+        <div class="small muted">μοντέλο ${pct(l.p)} · δίκαιη ${l.fair.toFixed(2)}${odds[l.key] ? "" : ` · εκτίμηση ${estOdds(l.fair).toFixed(2)}`}</div></div>
+        <div class="sr"><input inputmode="decimal" data-so="${i}" placeholder="${estOdds(l.fair).toFixed(2)}" value="${odds[l.key] ?? ""}"><button class="icon-btn" data-sx="${i}" aria-label="Αφαίρεση">×</button></div></div>`).join("")}</div>
+      ${dup ? `<div class="small" style="color:var(--bad);margin-top:6px">⚠️ Δύο επιλογές από τον ίδιο αγώνα: συνδέονται μεταξύ τους, οπότε η συνολική πιθανότητα δεν είναι ακριβής (και πολλοί bookmakers δεν το επιτρέπουν).</div>` : ""}
+      <div class="kpi" style="margin-top:12px"><div><b>${tot.toFixed(2)}</b><span>Συνολική απόδοση</span></div><div><b>${pct(p)}</b><span>Πιθανότητα</span></div>${allMine ? `<div><b style="color:${ev >= 0 ? "var(--mint)" : "var(--bad)"}">${ev >= 0 ? "+" : ""}${(ev * 100).toFixed(1)}%</b><span>EV</span></div>` : `<div><b>${slip.reduce((a, l) => a * l.fair, 1).toFixed(2)}</b><span>Δίκαιη</span></div>`}</div>
+      <div class="small muted">Γράψε τις αποδόσεις του bookmaker σου. Όπου είναι κενό χρησιμοποιείται εκτίμηση (δίκαιη × ${MARGIN}). Το EV και το προτεινόμενο ποσό εμφανίζονται όταν γράψεις όλες τις αποδόσεις. Αξίζει όταν η συνολική απόδοση είναι πάνω από τη δίκαιη.</div>
+      <label>Ποσό (€)${stake > 0 ? ` – προτεινόμενο ${stake.toFixed(2)}€` : ""}</label><input id="sst" inputmode="decimal" value="${(stake > 0 ? stake : 1).toFixed(2)}">
+      <div class="row"><button class="btn ghost" id="scl">Κλείσιμο</button><button class="btn" id="ssv">Αποθήκευση στοιχήματος</button></div></div>`;
+    sh.querySelectorAll("[data-so]").forEach(i => i.onchange = () => { const v = parseFloat(i.value.replace(",", ".")); const k = slip[+i.dataset.so].key; if (v > 1) odds[k] = v; else delete odds[k]; store.set("odds", odds); draw(); });
+    sh.querySelectorAll("[data-sx]").forEach(b => b.onclick = () => { slip.splice(+b.dataset.sx, 1); store.set("slip", slip); draw(); });
+    $("#sclr").onclick = () => { if (confirm("Άδειασμα κουπονιού;")) { slip = []; store.set("slip", slip); draw(); route(); } };
+    $("#scl").onclick = () => { sh.hidden = true; slipBar(); };
+    $("#ssv").onclick = () => {
+      const t = slipTotals();
+      bets.unshift({ id: Date.now(), type: "parlay", date: slip.map(l => l.date).sort().slice(-1)[0], sel: slip.length === 1 ? slip[0].sel : `Παρολί ${slip.length} επιλογών`,
+        group: slip.length === 1 ? slip[0].group : "Κουπόνι", match: [...new Set(slip.map(l => l.match))].join(" / "), p: t.p, odds: Math.round(t.tot * 100) / 100,
+        stake: parseFloat($("#sst").value.replace(",", ".")) || 0, status: "open",
+        legs: slip.map(l => ({ sel: l.sel, group: l.group, match: l.match, odds: legOdds(l), p: l.p })) });
+      store.set("bets", bets);
+      slip = []; store.set("slip", slip);
+      sh.hidden = true; slipBar();
+      alert("Αποθηκεύτηκε στα «Στοιχήματα».");
+      route();
+    };
+  };
+  sh.onclick = e => { if (e.target === sh) { sh.hidden = true; slipBar(); } };
+  draw();
+}
+
+// ------------------------------------------------------------------ κουπόνια της ημέρας
+let cpDay = 0;
+const KIND = { single: ["🎯", "var(--sky)"], double: ["✌️", "var(--mint)"], treble: ["🍭", "var(--lilac)"], fun: ["🎉", "var(--pink)"] };
+function renderCoupons() {
+  setTop("Κουπόνια της ημέρας");
+  const C = D.coupons, days = C?.days || [];
+  if (!days.length) { view.innerHTML = `<p class="muted center pad">Δεν υπάρχουν αρκετοί αγώνες με αξιόπιστα δεδομένα τις επόμενες μέρες.</p>`; return; }
+  if (cpDay >= days.length) cpDay = 0;
+  const d = days[cpDay];
+  let h = `<div class="seg sp">${days.map((x, i) => `<button data-cd="${i}" class="${i === cpDay ? "on" : ""}">${i === 0 && x.day === dayKey(new Date()) ? "Σήμερα" : fmtDayShort(x.day + "T12:00") + " " + x.day.slice(8)}</button>`).join("")}</div>
+    <div class="card note small">Τα σημεία διαλέγονται μαθηματικά: μεγάλη πιθανότητα του μοντέλου, εκεί που ο αγώνας ξεχωρίζει από έναν μέσο αγώνα, ένα σημείο ανά αγώνα (${d.matches} αγώνες με αξιόπιστα δεδομένα αυτή τη μέρα). Η <b>εκτιμώμενη απόδοση</b> είναι λίγο κάτω από τη δίκαιη (×${C.margin}), όπως δίνουν συνήθως οι bookmakers. Αν βρεις μεγαλύτερη, ακόμα καλύτερα.</div>`;
+  for (const [ci, c] of d.coupons.entries()) {
+    const [ic, col] = KIND[c.kind] || ["🎟️", "var(--pink)"];
+    h += `<div class="card cpn" style="border-top:6px solid ${col}"><div class="mrow" style="justify-content:space-between"><div class="cpt">${ic} ${esc(c.title)}</div>
+      <div style="text-align:right"><div class="cpo">@${c.odds.toFixed(2)}</div><div class="small muted">δίκαιη ${c.fair.toFixed(2)}</div></div></div>
+      <div class="small muted">${esc(c.note)}</div>
+      ${c.legs.map(l => `<div class="cleg" data-id="${l.mid}"><div style="min-width:0"><div class="small muted">${LNAME(l.league).flag} ${fmtDayShort(l.date)} ${fmtTime(l.date)} · ${esc(short(l.home))} – ${esc(short(l.away))}</div>
+        <b>${esc(l.sel)}</b> <span class="small muted">· ${esc(l.group)}</span><div class="small muted">${esc(l.why)}</div></div>
+        <div class="tb-r"><b>${pct(l.p)}</b><div class="small muted">~${l.odds.toFixed(2)}</div></div></div>`).join("")}
+      <div class="mrow" style="justify-content:space-between;margin-top:10px"><span class="small">Πιθανότητα να βγει: <b>${pct(c.p)}</b></span>
+        <button class="btn" data-cadd="${ci}">+ Στο κουπόνι μου</button></div></div>`;
+  }
+  h += `<p class="note small">Οι πιθανότητες πολλαπλασιάζονται: μια τριάδα με 70% ανά σημείο βγαίνει ~34%. Το funbet είναι για μικρά ποσά. Στοιχημάτισε υπεύθυνα.</p>`;
+  view.innerHTML = h;
+  view.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { cpDay = +b.dataset.cd; renderCoupons(); });
+  view.querySelectorAll(".cleg").forEach(r => r.onclick = () => location.hash = `m/${r.dataset.id}/picks`);
+  view.querySelectorAll("[data-cadd]").forEach(b => b.onclick = () => {
+    for (const l of d.coupons[+b.dataset.cadd].legs) {
+      const k = `${l.mid}|${l.group}|${l.sel}`;
+      if (!inSlip(k)) slip.push({ key: k, mid: l.mid, league: l.league, date: l.date, match: `${l.home} – ${l.away}`, group: l.group, sel: l.sel, p: l.p, fair: l.fair });
+    }
+    store.set("slip", slip); slipBar(); openSlip();
+  });
+}
+
 // ------------------------------------------------------------------ router
 function route() {
   if (!D) return;
   const [p, id, tab] = location.hash.slice(1).split("/");
   window.scrollTo(0, 0);
+  slipBar();
   if (p === "m") renderMatch(id, tab || "picks");
   else if (p === "value") renderValue();
+  else if (p === "coupons") renderCoupons();
   else if (p === "bets") renderBets();
   else if (p === "table") renderTable();
   else if (p === "info") renderInfo();

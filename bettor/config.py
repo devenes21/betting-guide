@@ -13,11 +13,17 @@ SEASONS = [("2425", 2024), ("2526", 2025), ("2627", 2026)]
 MODELS = {
     "epl": {"fd": "E0", "espn": ["eng.1"]},
     "gre": {"fd": "G1", "espn": ["gre.1"], "ridge": 0.7, "xg_weight": 0.3},  # ρυθμισμένα με backtest
+    "ger": {"fd": "D1", "espn": ["ger.1"]},
+    "fra": {"fd": "F1", "espn": ["fra.1"]},
+    "ita": {"fd": "I1", "espn": ["ita.1"]},
     "uefa": {"fd": None, "espn": ["uefa.champions", "uefa.europa", "uefa.europa.conf"]},
 }
 LEAGUES = {  # διοργάνωση -> (μοντέλο, ESPN κωδικός, όνομα, σήμα, ημέρες μπροστά)
     "epl": ("epl", "eng.1", "Premier League", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", 14),
     "gre": ("gre", "gre.1", "Super League", "🇬🇷", 14),
+    "ger": ("ger", "ger.1", "Bundesliga", "🇩🇪", 14),
+    "fra": ("fra", "fra.1", "Ligue 1", "🇫🇷", 14),
+    "ita": ("ita", "ita.1", "Serie A", "🇮🇹", 14),
     "ucl": ("uefa", "uefa.champions", "Champions League", "⭐", 45),
     "uel": ("uefa", "uefa.europa", "Europa League", "🟠", 45),
     "uecl": ("uefa", "uefa.europa.conf", "Conference League", "🟢", 45),

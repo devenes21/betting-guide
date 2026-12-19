@@ -98,7 +98,7 @@ def team_expect(M, H, A):
     return exp, base
 
 
-def predict(M, games, H, A, ref):
+def predict(M, games, H, A, ref, names=None):
     mh, ma, pace = M.points(H, A)
     bh, ba, _ = M.points(AVG, AVG)
     texp, tbase = team_expect(M, H, A)
@@ -113,7 +113,7 @@ def predict(M, games, H, A, ref):
                 f = M.stats[k]
                 e_avg[k] = B.expect_add(f, key, AVG)[0] if is_home else B.expect_add(f, AVG, key)[1]
         players[key] = B.player_projections(games, key, opp, M, is_home, ref, e_vs, e_avg)
-    mk = B.game_markets(mh, ma, M, H, A, texp)
+    mk = B.game_markets(mh, ma, M, (names or {}).get(H, H), (names or {}).get(A, A), texp)
     return mh, ma, pace, texp, tbase, players, mk, bh, ba
 
 
@@ -197,13 +197,13 @@ def build(index, do_bt=False):
         out = []
         for g in sorted(fx, key=lambda g: g["date"]):
             H, A = g["hk"], g["ak"]
-            mh, ma, pace, texp, tbase, players, mk, bh, ba = predict(M, games, H, A, ref)
+            mh, ma, pace, texp, tbase, players, mk, bh, ba = predict(M, games, H, A, ref, names)
             if mh is None:
                 continue
             Hn, An = names[H], names[A]
             pl_named = {Hn: players[H], An: players[A]}
             mk += B.player_markets(players[H], Hn) + B.player_markets(players[A], An)
-            picks = B.recommend(mh, ma, bh, ba, M, Hn, An, texp, tbase, pl_named)
+            picks, legs = B.recommend(mh, ma, bh, ba, M, Hn, An, texp, tbase, pl_named)
             ph = 1 - norm.cdf(0, mh - ma, M.sd_margin)
             expected = {"Πόντοι": [round(mh, 1), round(ma, 1)]}
             if pace:
@@ -233,7 +233,7 @@ def build(index, do_bt=False):
             index["matches"].append({
                 "id": g["id"], "league": lkey, "sport": "basket", "date": g["date"], "home": Hn, "away": An,
                 "p": [round(float(ph), 4), round(float(1 - ph), 4)], "pts": expected["Πόντοι"], "likely_score": likely,
-                "total": round(mh + ma, 1), "spread": round(mh - ma, 1), "data_n": rel,
+                "total": round(mh + ma, 1), "spread": round(mh - ma, 1), "data_n": rel, "_legs": legs,
                 "picks": [{k: v for k, v in pk.items() if k in ("tier", "title", "group", "sel", "p_eff", "fair", "base", "why", "score")}
                           for pk in picks],
             })
