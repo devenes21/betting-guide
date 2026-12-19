@@ -1,4 +1,4 @@
-# Στοιχηματικός Οδηγός – Ποδόσφαιρο (Premier League, Super League, Bundesliga, Ligue 1, Serie A, Champions/Europa/Conference League) και Μπάσκετ (EuroLeague, Basket League)
+# Στοιχηματικός Οδηγός – Ποδόσφαιρο (Premier League, Super League, Bundesliga, Ligue 1, Serie A, La Liga, Champions/Europa/Conference League) και Μπάσκετ (EuroLeague, Basket League)
 
 Δωρεάν πρόγραμμα προβλέψεων. Μία φορά την ημέρα (αυτόματα) κατεβάζει δεδομένα, εκπαιδεύει τα μοντέλα
 και βγάζει πιθανότητες + «δίκαιες» αποδόσεις για **~360 επιλογές ανά αγώνα**. Εσύ γράφεις την απόδοση
@@ -23,7 +23,7 @@
 |---|---|---|
 | Premier League | football-data (με xG) + ESPN | ναι (FPL) |
 | Super League Ελλάδας | football-data (με xG από 2026/27) + ESPN | όχι |
-| Bundesliga / Ligue 1 / Serie A | football-data + ESPN | όχι |
+| Bundesliga / Ligue 1 / Serie A / La Liga | football-data + ESPN | όχι |
 | Champions / Europa / Conference League | ESPN (κοινό μοντέλο και για τις τρεις, ώστε να συγκρίνονται ομάδες διαφορετικών χωρών) | μόνο για αγγλικές ομάδες |
 | 🏀 EuroLeague | επίσημο API EuroLeague: σκορ ανά δεκάλεπτο, box score ομάδων και παικτών (από 2024/25) | όχι |
 | 🏀 Basket League (ΕΣΑΚΕ) | esake.gr: σκορ ανά δεκάλεπτο, box score ομάδων και παικτών (από 2024/25) | όχι |

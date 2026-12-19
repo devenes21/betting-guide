@@ -124,7 +124,7 @@ def h2h(matches, a, b, n=6):
              "cards": None if m.get("hy") is None else int(m["hy"] + m["ay"])} for m in reversed(g)]
 
 
-COMP_SHORT = {"epl": "PL", "gre": "SL", "ger": "BL", "fra": "L1", "ita": "SA", "uefa.champions": "UCL", "uefa.europa": "UEL", "uefa.europa.conf": "UECL"}
+COMP_SHORT = {"epl": "PL", "gre": "SL", "ger": "BL", "fra": "L1", "ita": "SA", "esp": "LL", "uefa.champions": "UCL", "uefa.europa": "UEL", "uefa.europa.conf": "UECL"}
 
 
 def predict(fits, timing, H, A, inj_h, inj_a, ref_factor=1.0):

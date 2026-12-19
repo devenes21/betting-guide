@@ -154,9 +154,16 @@ def _esake_page(url, cache_path=None):
         return None
     import requests
     from .fetch import S
-    try:
-        r = S.get(url, timeout=30)
-    except requests.RequestException:
+    r = None
+    for i in range(3):          # το site είναι συχνά αργό: ξαναδοκιμάζουμε
+        try:
+            r = S.get(url, timeout=45)
+            if r.status_code in (200, 429):
+                break
+        except requests.RequestException:
+            r = None
+        time.sleep(2 * (i + 1))
+    if r is None:
         return None
     if r.status_code == 429:
         BLOCKED["gbl"] = True
@@ -257,8 +264,14 @@ def greek_league():
                     g = _parse_round(t, champ, year, phase, series) if re.search(rf">0*{series} (series|σειρά)<", t) else []
                     if g and all(x["played"] for x in g):
                         return g
-                    cp.unlink()
-                t = _esake_page(url, cp)
+                    old = t
+                    t = _esake_page(url)          # νέα έκδοση· αν το site δεν απαντήσει, κρατάμε την παλιά
+                    if t and re.search(r"esake-program-game", t):
+                        _save_text(cp, t)
+                    else:
+                        t = old
+                else:
+                    t = _esake_page(url, cp)
                 # μια σελίδα χωρίς έγκυρη αγωνιστική δείχνει την τρέχουσα – κρατάμε μόνο αν ταιριάζει ο αριθμός
                 if not t or not re.search(rf">0*{series} (series|σειρά)<", t):
                     return []

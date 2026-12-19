@@ -136,23 +136,21 @@ function renderMatches() {
   setTop("Στοιχηματικός Οδηγός");
   let html = sportChips() + topBoard() + leagueChips(lgFilter, "data-lg"), day = "";
   const list = D.matches.filter(m => sportOk(m) && (lgFilter === "all" || m.league === lgFilter));
+  // όπως στα βιβλία στοιχημάτων: μέρα → διοργάνωση → γραμμές αγώνων με κουτάκια 1-Χ-2
+  const blocks = [];
   for (const m of list) {
-    const d = fmtDay(m.date);
-    if (d !== day) { html += `<div class="day">${d}</div>`; day = d; }
-    const nOdds = Object.keys(odds).filter(k => k.startsWith(m.id + "|")).length;
-    if (isB(m)) { html += basketCard(m, nOdds); continue; }
-    const [p1, px, p2] = m.p;
-    html += `<div class="card match" data-id="${m.id}">
-      <div class="mrow"><div class="time">${fmtTime(m.date)}<br><span class="small">${LNAME(m.league).flag}</span></div>
-        <div class="teams"><div>${esc(m.home)}</div><div>${esc(m.away)}</div></div>
-        <div class="xg">xG<br><b>${m.xg[0].toFixed(2)}</b><br><b>${m.xg[1].toFixed(2)}</b></div></div>
-      <div class="bar"><div class="b1" style="flex:${p1}">${pct(p1)}</div><div class="bx" style="flex:${px}">${pct(px)}</div><div class="b2" style="flex:${p2}">${pct(p2)}</div></div>
-      ${mainPick(m)}
-      <div class="chips"><span class="chip">Πιθ. σκορ <b>${m.likely_score}</b></span>
-        <span class="chip">O2.5 <b>${pct(m.o25)}</b></span><span class="chip">G/G <b>${pct(m.btts)}</b></span>
-        <span class="chip">Κόρνερ <b>${m.corners}</b></span><span class="chip">Κάρτες <b>${m.cards}</b></span>
-        ${m.inj ? `<span class="chip">🚑 <b>${m.inj}</b></span>` : ""}${nOdds ? `<span class="chip">✏️ <b>${nOdds}</b></span>` : ""}
-        ${m.data_n < 10 ? `<span class="chip" title="λίγα δεδομένα">⚠️ λίγα δεδομένα</span>` : ""}</div></div>`;
+    const d = fmtDay(m.date), last = blocks[blocks.length - 1];
+    if (last && last.day === d && last.league === m.league) last.ms.push(m);
+    else {
+      const prev = blocks.findLast?.(b => b.day === d && b.league === m.league);
+      if (prev) prev.ms.push(m); else blocks.push({ day: d, league: m.league, ms: [m] });
+    }
+  }
+  for (const b of blocks) {
+    if (b.day !== day) { html += `<div class="day">${b.day}</div>`; day = b.day; }
+    const L = LNAME(b.league), B = sportOf(b.league) === "basket";
+    html += `<div class="lgblock"><div class="lgh"><span>${L.flag} ${esc(L.name)}</span></div>
+      ${b.ms.map(m => matchRow(m)).join("")}</div>`;
   }
   if (!list.length) html += `<p class="muted center pad">Δεν υπάρχουν προγραμματισμένοι αγώνες τις επόμενες μέρες σε αυτή τη διοργάνωση.</p>`;
   view.innerHTML = html;
@@ -161,19 +159,28 @@ function renderMatches() {
   view.querySelectorAll("[data-tw]").forEach(b => b.onclick = () => { topWin = b.dataset.tw; renderMatches(); });
   bindSport(renderMatches);
 }
-function basketCard(m, nOdds) {
-  const [p1, p2] = m.p;
-  const fav = m.spread >= 0 ? m.home : m.away;
-  return `<div class="card match" data-id="${m.id}">
-    <div class="mrow"><div class="time">${fmtTime(m.date)}<br><span class="small">${LNAME(m.league).flag}</span></div>
-      <div class="teams"><div>${esc(m.home)}</div><div>${esc(m.away)}</div></div>
-      <div class="xg">Πόντοι<br><b>${m.pts[0].toFixed(0)}</b><br><b>${m.pts[1].toFixed(0)}</b></div></div>
-    <div class="bar"><div class="b1" style="flex:${p1}">${pct(p1)}</div><div class="b2" style="flex:${p2}">${pct(p2)}</div></div>
+function oddBox(lab, p) {
+  return `<div class="ob"><span class="obl">${lab}</span><b>${pct(p)}</b><span class="obf">${(1 / p).toFixed(2)}</span></div>`;
+}
+function matchRow(m) {
+  const nOdds = Object.keys(odds).filter(k => k.startsWith(m.id + "|")).length;
+  const B = isB(m);
+  const boxes = B ? oddBox("1", m.p[0]) + oddBox("2", m.p[1]) : oddBox("1", m.p[0]) + oddBox("X", m.p[1]) + oddBox("2", m.p[2]);
+  const side = B ? ["Πόντοι", m.pts[0].toFixed(0), m.pts[1].toFixed(0)] : ["xG", m.xg[0].toFixed(2), m.xg[1].toFixed(2)];
+  const fav = B ? (m.spread >= 0 ? m.home : m.away) : null;
+  const meta = B
+    ? [`Πιθ. σκορ <b>${m.likely_score}</b>`, `Σύνολο <b>${m.total.toFixed(1)}</b>`, `${esc(short(fav))} <b>−${Math.abs(m.spread).toFixed(1)}</b>`]
+    : [`Πιθ. σκορ <b>${m.likely_score}</b>`, `O2.5 <b>${pct(m.o25)}</b>`, `G/G <b>${pct(m.btts)}</b>`, `Κόρνερ <b>${m.corners}</b>`, `Κάρτες <b>${m.cards}</b>`];
+  meta.unshift(`${side[0]} <b>${side[1]} – ${side[2]}</b>`);
+  if (m.inj) meta.push(`🚑 <b>${m.inj}</b>`);
+  if (nOdds) meta.push(`✏️ <b>${nOdds}</b>`);
+  if (m.data_n < 10) meta.push(`⚠️ λίγα δεδομένα`);
+  return `<div class="mr match" data-id="${m.id}">
+    <div class="mr-top"><div class="mr-t"><b>${fmtTime(m.date)}</b><span>${fmtDayShort(m.date)}</span></div>
+      <div class="mr-teams"><div><span>${esc(m.home)}</span></div><div><span>${esc(m.away)}</span></div></div>
+      <div class="mr-odds ${B ? "two" : ""}">${boxes}</div></div>
     ${mainPick(m)}
-    <div class="chips"><span class="chip">Πιθ. σκορ <b>${m.likely_score}</b></span>
-      <span class="chip">Σύνολο <b>${m.total.toFixed(1)}</b></span><span class="chip">${esc(short(fav))} <b>−${Math.abs(m.spread).toFixed(1)}</b></span>
-      ${nOdds ? `<span class="chip">✏️ <b>${nOdds}</b></span>` : ""}
-      ${m.data_n < 10 ? `<span class="chip">⚠️ λίγα δεδομένα</span>` : ""}</div></div>`;
+    <div class="mr-meta">${meta.map(x => `<span>${x}</span>`).join("")}</div></div>`;
 }
 
 // ------------------------------------------------------------------ αγώνας

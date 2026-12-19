@@ -16,6 +16,7 @@ MODELS = {
     "ger": {"fd": "D1", "espn": ["ger.1"]},
     "fra": {"fd": "F1", "espn": ["fra.1"]},
     "ita": {"fd": "I1", "espn": ["ita.1"]},
+    "esp": {"fd": "SP1", "espn": ["esp.1"]},
     "uefa": {"fd": None, "espn": ["uefa.champions", "uefa.europa", "uefa.europa.conf"]},
 }
 LEAGUES = {  # διοργάνωση -> (μοντέλο, ESPN κωδικός, όνομα, σήμα, ημέρες μπροστά)
@@ -24,6 +25,7 @@ LEAGUES = {  # διοργάνωση -> (μοντέλο, ESPN κωδικός, ό�
     "ger": ("ger", "ger.1", "Bundesliga", "🇩🇪", 14),
     "fra": ("fra", "fra.1", "Ligue 1", "🇫🇷", 14),
     "ita": ("ita", "ita.1", "Serie A", "🇮🇹", 14),
+    "esp": ("esp", "esp.1", "La Liga", "🇪🇸", 14),
     "ucl": ("uefa", "uefa.champions", "Champions League", "⭐", 45),
     "uel": ("uefa", "uefa.europa", "Europa League", "🟠", 45),
     "uecl": ("uefa", "uefa.europa.conf", "Conference League", "🟢", 45),
