@@ -1,11 +1,11 @@
 {
  "matches": 755,
- "logloss_model": 0.9737,
+ "logloss_model": 0.9738,
  "logloss_model_vs": null,
  "logloss_bookmaker": null,
  "logloss_uniform": 1.0986,
- "brier_over25": 0.2357,
- "brier_btts": 0.2497,
+ "brier_over25": 0.2358,
+ "brier_btts": 0.2496,
  "calibration": [
   {
    "range": "0-10%",
@@ -14,33 +14,33 @@
   },
   {
    "range": "10-20%",
-   "n": 227,
+   "n": 226,
    "hit": 18.1
   },
   {
    "range": "20-30%",
-   "n": 1002,
+   "n": 1004,
    "hit": 20.6
   },
   {
    "range": "30-40%",
    "n": 393,
-   "hit": 36.1
+   "hit": 35.9
   },
   {
    "range": "40-50%",
-   "n": 489,
-   "hit": 50.1
+   "n": 491,
+   "hit": 50.3
   },
   {
    "range": "50-60%",
-   "n": 514,
-   "hit": 60.9
+   "n": 513,
+   "hit": 60.8
   },
   {
    "range": "60-70%",
-   "n": 263,
-   "hit": 63.1
+   "n": 261,
+   "hit": 63.2
   },
   {
    "range": "70-80%",

@@ -1,12 +1,12 @@
 {
- "matches": 197,
- "logloss_model": 0.4948,
- "logloss_home_rate": 0.6754,
- "winner_hit": 76.1,
- "mae_margin": 9.77,
- "mae_total": 14.7,
- "mae_total_naive": 14.94,
- "over_hit": 48.2,
+ "matches": 198,
+ "logloss_model": 0.5087,
+ "logloss_home_rate": 0.6746,
+ "winner_hit": 74.7,
+ "mae_margin": 9.69,
+ "mae_total": 14.68,
+ "mae_total_naive": 15.04,
+ "over_hit": 47.5,
  "calibration": [
   {
    "range": "0-10%",
@@ -15,43 +15,43 @@
   },
   {
    "range": "10-20%",
-   "n": 32,
-   "hit": 9.4
+   "n": 33,
+   "hit": 12.1
   },
   {
    "range": "20-30%",
    "n": 31,
-   "hit": 9.7
+   "hit": 12.9
   },
   {
    "range": "30-40%",
-   "n": 48,
-   "hit": 41.7
+   "n": 46,
+   "hit": 43.5
   },
   {
    "range": "40-50%",
-   "n": 57,
-   "hit": 35.1
+   "n": 59,
+   "hit": 35.6
   },
   {
    "range": "50-60%",
-   "n": 57,
-   "hit": 64.9
+   "n": 59,
+   "hit": 64.4
   },
   {
    "range": "60-70%",
-   "n": 48,
-   "hit": 58.3
+   "n": 46,
+   "hit": 56.5
   },
   {
    "range": "70-80%",
    "n": 31,
-   "hit": 90.3
+   "hit": 87.1
   },
   {
    "range": "80-90%",
-   "n": 32,
-   "hit": 90.6
+   "n": 33,
+   "hit": 87.9
   },
   {
    "range": "90-100%",

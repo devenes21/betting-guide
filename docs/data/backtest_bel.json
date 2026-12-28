@@ -1,17 +1,17 @@
 {
  "matches": 482,
- "logloss_model": 0.629,
- "logloss_home_rate": 0.6715,
- "winner_hit": 63.3,
- "mae_margin": 9.23,
- "mae_total": 14.65,
- "mae_total_naive": 15.29,
- "over_hit": 51.5,
+ "logloss_model": 0.6272,
+ "logloss_home_rate": 0.674,
+ "winner_hit": 63.5,
+ "mae_margin": 9.28,
+ "mae_total": 14.77,
+ "mae_total_naive": 15.51,
+ "over_hit": 51.7,
  "calibration": [
   {
    "range": "10-20%",
-   "n": 39,
-   "hit": 15.4
+   "n": 40,
+   "hit": 15.0
   },
   {
    "range": "20-30%",
@@ -20,23 +20,23 @@
   },
   {
    "range": "30-40%",
-   "n": 155,
-   "hit": 35.5
+   "n": 157,
+   "hit": 35.0
   },
   {
    "range": "40-50%",
-   "n": 171,
-   "hit": 49.7
+   "n": 168,
+   "hit": 50.0
   },
   {
    "range": "50-60%",
-   "n": 171,
-   "hit": 50.3
+   "n": 168,
+   "hit": 50.0
   },
   {
    "range": "60-70%",
-   "n": 155,
-   "hit": 64.5
+   "n": 157,
+   "hit": 65.0
   },
   {
    "range": "70-80%",
@@ -45,8 +45,8 @@
   },
   {
    "range": "80-90%",
-   "n": 39,
-   "hit": 84.6
+   "n": 40,
+   "hit": 85.0
   }
  ]
 }
